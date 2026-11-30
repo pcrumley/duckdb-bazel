@@ -91,29 +91,50 @@ extension is for another platform. (DuckDB's own `allow_unsigned_extensions` and
 off.) Prefer the flags above for the extensions they cover,
 which are compiled with the rest of your build.
 
-If your toolchain is binary compatible with the one DuckDB's releases are built with, you
-can allow them:
+To allow them:
 
 ```
 build --@duckdb//:prebuilt_extensions=true
 ```
 
-Only you can judge that. CI loads a few extensions with this flag on each platform it
-tests, but that is a sample and no proof. Note that DuckDB 2.0 then also installs and loads
-known extensions by itself when a query needs one, unless `autoinstall_known_extensions`
-and `autoload_known_extensions` are set to `false`.
+The flag only takes effect in a build the module recognises as one of these, which are the
+ones CI loads extensions into:
 
-Builds known to be incompatible refuse them even with the flag: those with libc++ on Linux,
-libc++ with another ABI version than 1, libstdc++'s debug mode (`_GLIBCXX_DEBUG`), the
-debug runtime on Windows (`/MDd` or `/MTd`), a `DEBUG` define or a `STANDARD_VECTOR_SIZE`
-other than the default. Other incompatible builds are not detected.
+| Platform | Recognised build |
+|---|---|
+| Linux x86_64 and arm64 | glibc, and libstdc++ with its current `std::string` (GCC, or Clang without `-stdlib=libc++`) |
+| macOS arm64 and x86_64 | Apple's Clang with its libc++ |
+| Windows x86_64 | MSVC or clang-cl with Microsoft's standard library and the release runtime (`/MD` or `/MT`) |
 
-`--@duckdb//:custom_platform=<name>` sets the platform name yourself, for example to load
-extensions of your own built for that name.
+and that has none of the following: a `DEBUG` define, a `STANDARD_VECTOR_SIZE` other than
+the default, one of DuckDB's own defines that change its classes (`DUCKDB_NO_THREADS` and
+the like), an address, thread or memory sanitizer, `-fno-rtti`, or libstdc++'s debug mode
+(`_GLIBCXX_DEBUG`). Any other build goes on refusing them, under a name that says why, such
+as `linux_amd64_libcxx`: `PRAGMA platform` shows it. The checks are in
+`bazel/platform_name.hpp`.
+
+Being recognised is necessary, not sufficient. The check sees one source file of DuckDB, so
+it cannot see how your program is linked or what other files are compiled with. In
+particular, do not load extensions into a fully static Linux binary
+(`--features=fully_static_link`), and do not compile DuckDB with flags that change the
+layout of types, such as `-fshort-enums` or `-fpack-struct`. CI loads a few extensions on
+each platform it tests, which is a sample and no proof.
+
+Note that DuckDB 2.0 then also installs and loads known extensions by itself when a query
+needs one, unless `autoinstall_known_extensions` and `autoload_known_extensions` are set to
+`false`.
+
+`--@duckdb//:custom_platform=<name>` sets the platform name yourself, for example to tell
+apart extensions of your own. It takes letters, digits and underscores, and not a name
+DuckDB publishes extensions under, such as `linux_amd64`: the flag above is the way to
+those.
 
 Extensions written against DuckDB's stable C API do not depend on binary compatibility in
 this way, but DuckDB compares the platform name for them too, so they are refused as well.
 Extensions outside DuckDB's own source tree cannot be built from source with this module.
+If you depend on one and your build is not a recognised one, the sound way is to write
+Bazel build files for the extension, so that it is compiled with the rest of your build,
+link it into your program and register it with `DuckDB::LoadStaticExtension`.
 
 ### jemalloc
 

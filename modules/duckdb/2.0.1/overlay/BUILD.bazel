@@ -16,6 +16,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load(":loadable_extension.bzl", "loadable_test_extension")
+load(":platform_name.bzl", "custom_platform_define")
 load(":unity.bzl", "unity_cc_library")
 
 package(default_visibility = ["//visibility:private"])
@@ -46,7 +47,8 @@ config_setting(
 # with this build: if they are not, loading one is undefined behaviour. So they are refused
 # unless this is set, by reporting a platform name that none of them has:
 #   --@duckdb//:prebuilt_extensions=true
-# Builds known to be incompatible refuse them even so: see bazel/platform_name.hpp.
+# Even so, only a build that bazel/platform_name.hpp recognises as one of the
+# configurations it lists reports DuckDB's own name. Any other goes on refusing them.
 bool_flag(
     name = "prebuilt_extensions",
     build_setting_default = False,
@@ -58,20 +60,21 @@ config_setting(
     flag_values = {":prebuilt_extensions": "true"},
 )
 
-# Replaces the platform name DuckDB reports, whatever the flag above says. DuckDB only
-# installs and loads extensions built for the platform it reports. The same as
-# DUCKDB_EXPLICIT_PLATFORM in upstream's CMake build:
+# Replaces the platform name DuckDB reports, whatever the flag above says, for example to
+# tell apart extensions of your own. DuckDB only installs and loads extensions built for
+# the platform it reports. Like DUCKDB_EXPLICIT_PLATFORM in upstream's CMake build, except
+# that the names DuckDB publishes extensions under are refused: see platform_name.bzl.
 #   --@duckdb//:custom_platform=my_platform
 string_flag(
     name = "custom_platform",
     build_setting_default = "",
-    make_variable = "DUCKDB_CUSTOM_PLATFORM",
     visibility = ["//visibility:public"],
 )
 
-config_setting(
-    name = "default_platform",
-    flag_values = {":custom_platform": ""},
+custom_platform_define(
+    name = "custom_platform_define",
+    flag = ":custom_platform",
+    visibility = ["//visibility:private"],
 )
 
 # In-tree extensions that can be linked into the library, and whether they are by default
@@ -702,20 +705,16 @@ cc_library(
 # the allocator, so that setting custom_platform recompiles this and nothing else.
 VERSION_SRCS = ["src/function/table/version/pragma_version.cpp"]
 
-# Defines the platform name of builds that are to refuse DuckDB's prebuilt extensions.
+# Chooses the platform name: DuckDB's own, or one that refuses its prebuilt extensions.
 cc_library(
     name = "platform_name",
     hdrs = ["bazel/platform_name.hpp"],
     defines = select({
-        ":default_platform": [],
-        "//conditions:default": ["DUCKDB_CUSTOM_PLATFORM=$(DUCKDB_CUSTOM_PLATFORM)"],
-    }) + select({
         ":prebuilt_extensions_enabled": ["DUCKDB_BAZEL_PREBUILT_EXTENSIONS"],
         "//conditions:default": [],
     }),
-    # For the make variable above.
-    toolchains = [":custom_platform"],
     visibility = ["//visibility:private"],
+    deps = [":custom_platform_define"],
 )
 
 # Included by bazel/pragma_version.cpp. Not in :version_info itself, as that would make it
