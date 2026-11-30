@@ -42,8 +42,9 @@ config_setting(
 
 # Replaces the platform name DuckDB reports, such as linux_amd64. DuckDB only installs and
 # loads extensions built for the platform it reports, so a name of your own keeps it from
-# using the prebuilt ones where they are not binary compatible with your build. The same
-# as DUCKDB_EXPLICIT_PLATFORM in upstream's CMake build:
+# using the prebuilt ones where they are not binary compatible with your build. Builds
+# known not to be get one by default: see bazel/platform_name.hpp. The same as
+# DUCKDB_EXPLICIT_PLATFORM in upstream's CMake build:
 #   --@duckdb//:custom_platform=linux_amd64_libcxx
 string_flag(
     name = "custom_platform",
@@ -652,19 +653,40 @@ cc_library(
 # the allocator, so that setting custom_platform recompiles this and nothing else.
 VERSION_SRCS = ["src/function/table/version/pragma_version.cpp"]
 
+# Defines the platform name of builds that are to refuse DuckDB's prebuilt extensions.
 cc_library(
-    name = "version_info",
-    srcs = VERSION_SRCS,
-    copts = DUCKDB_COPTS,
-    local_defines = CORE_DEFINES + [
-        'DUCKDB_VERSION=\\"%s\\"' % DUCKDB_VERSION,
-        'DUCKDB_SOURCE_ID=\\"%s\\"' % DUCKDB_SOURCE_ID,
-    ] + select({
+    name = "platform_name",
+    hdrs = ["bazel/platform_name.hpp"],
+    defines = select({
         ":default_platform": [],
         "//conditions:default": ["DUCKDB_CUSTOM_PLATFORM=$(DUCKDB_CUSTOM_PLATFORM)"],
     }),
     # For the make variable above.
     toolchains = [":custom_platform"],
+    visibility = ["//visibility:private"],
+)
+
+# Included by bazel/pragma_version.cpp. Not in :version_info itself, as that would make it
+# an input to every compile action of the core library.
+cc_library(
+    name = "version_source",
+    textual_hdrs = VERSION_SRCS,
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
+    name = "version_info",
+    srcs = ["bazel/pragma_version.cpp"],
+    copts = DUCKDB_COPTS,
+    # Private, so that the define reaches nothing else.
+    implementation_deps = [
+        ":platform_name",
+        ":version_source",
+    ],
+    local_defines = CORE_DEFINES + [
+        'DUCKDB_VERSION=\\"%s\\"' % DUCKDB_VERSION,
+        'DUCKDB_SOURCE_ID=\\"%s\\"' % DUCKDB_SOURCE_ID,
+    ],
     deps = [
         ":headers",
         ":third_party_headers",
@@ -883,7 +905,10 @@ cc_binary(
     testonly = True,
     srcs = ["bazel/append_extension_metadata.cpp"],
     visibility = ["//visibility:private"],
-    deps = [":headers"],
+    deps = [
+        ":headers",
+        ":platform_name",
+    ],
 )
 
 [

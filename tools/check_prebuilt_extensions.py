@@ -16,7 +16,9 @@ checks its signature.
 """
 
 import argparse
+import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,12 +38,13 @@ EXTENSIONS = [
         "SELECT ST_Area(ST_GeomFromText('POLYGON((0 0, 0 2, 2 2, 2 0, 0 0))'));",
         "4.0",
     ),
-    ("rapidfuzz", "community", "SELECT rapidfuzz_ratio('duckdb', 'duckdb');", "100.0"),
+    ("splink_udfs", "community", "SELECT soundex('Jurgen');", "J625"),
 ]
 
 DOWNLOAD_ATTEMPTS = 3
 FOOTER_SIZE = 512
 FIELD_SIZE = 32
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def abi_type(extension: pathlib.Path) -> str:
@@ -54,15 +57,15 @@ def abi_type(extension: pathlib.Path) -> str:
 
 
 class Shell:
-    def __init__(self, path: pathlib.Path, extension_directory: pathlib.Path):
+    def __init__(self, path: pathlib.Path, home: pathlib.Path):
         self.path = path
-        self.extension_directory = extension_directory
+        # Where DuckDB keeps the extensions it installs.
+        self.home = home
 
     def run(self, sql: str) -> subprocess.CompletedProcess:
-        # A quote cannot occur in the directory, but a backslash can; SQL takes it as is.
-        setup = f"SET extension_directory = '{self.extension_directory}';"
-        return subprocess.run(
-            [str(self.path), "-no-init", "-bail", "-csv", "-noheader", "-c", setup, "-c", sql],
+        result = subprocess.run(
+            [str(self.path), "-no-init", "-bail", "-csv", "-noheader", "-c", sql],
+            env=os.environ | {"HOME": str(self.home), "USERPROFILE": str(self.home)},
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -71,6 +74,10 @@ class Shell:
             errors="replace",
             timeout=600,
         )
+        # The shell may colour its output even when that is not a terminal.
+        result.stdout = ANSI_ESCAPE.sub("", result.stdout)
+        result.stderr = ANSI_ESCAPE.sub("", result.stderr)
+        return result
 
 
 def describe(result: subprocess.CompletedProcess) -> str:
@@ -104,7 +111,7 @@ def check(shell: Shell, name: str, repository: str, query: str, expected: str) -
         print(output)
         return status
 
-    for file in shell.extension_directory.rglob(f"{name}.duckdb_extension"):
+    for file in shell.home.rglob(f"{name}.duckdb_extension"):
         abi = abi_type(file)
         # One built on the stable C API would load into nearly any build.
         if abi != "CPP":
@@ -112,11 +119,11 @@ def check(shell: Shell, name: str, repository: str, query: str, expected: str) -
             return "failed"
         break
     else:
-        print(f"::error::{name}: not found in {shell.extension_directory} after INSTALL")
+        print(f"::error::{name}: not found in {shell.home} after INSTALL")
         return "failed"
 
     result = shell.run(f"LOAD {name}; {query}")
-    if result.returncode != 0 or (result.stdout.split() or [""])[-1] != expected:
+    if result.returncode != 0 or result.stdout.strip() != expected:
         print(f"::error::{name}: LOAD or its query failed, expected {expected!r}")
         print(describe(result))
         return "failed"

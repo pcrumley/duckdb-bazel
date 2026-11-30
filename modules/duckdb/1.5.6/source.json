@@ -3,16 +3,18 @@
     "integrity": "sha256-H63L6eaeFHD5CTtrzeCNr0d9cpxEnlmoB/RcNGYiCZs=",
     "strip_prefix": "duckdb-1.5.6",
     "overlay": {
-        "BUILD.bazel": "sha256-E1ZlsGvceiJJ1CN3vnCbJPrTOeTM2uNKB2aVlexOvkw=",
+        "BUILD.bazel": "sha256-G4RVYFw8Xw4Lyb4PyuklL/XrZorDkuQnc/bRsp6SGUc=",
         "MODULE.bazel": "sha256-66SPJJPWGtB3O6W/rSHC+R4ilgSfMZO7nZtnlEjCU7I=",
-        "bazel/append_extension_metadata.cpp": "sha256-TAk9CMV//IsQ85O/esU77djzJMp72b8LSK9MmAWM0VE=",
+        "bazel/append_extension_metadata.cpp": "sha256-cNSHAxYgjzwWPOYb5oVBenOPC/CBuWUV5lyGM7jtc1w=",
+        "bazel/platform_name.hpp": "sha256-UEtrRt+TdtzmPD1gO5ZcyTL54enPrdwb2FcsJF/lpGg=",
+        "bazel/pragma_version.cpp": "sha256-LwHhYq5x5mVzMuEweLaHcYbSHZ9c0PyCY7+DOmiWGw0=",
         "bazel/test_module/BUILD.bazel": "sha256-xTDuB+YlmSSk5LCSFIoivw1yY8UCmwy5W6tQQnU2j78=",
         "bazel/test_module/MODULE.bazel": "sha256-6UUsYTO9qtf0u6k8ZuXMg6DL/9r7Yb7m12MX8lU1RsY=",
         "bazel/test_module/smoke_test.cc": "sha256-ZPXaC02RX8M1l2cwhGBvz7LQrUJQerH7MemVSnktk/A=",
         "bazel/unittest_main.cpp": "sha256-u2sMI1l3hdVIotsWjoicdYkbYSI2OtFAViEYViqPRdQ=",
         "generated/generated_extension_headers.hpp": "sha256-BahBFwHYASXKPG4jtOh7814BWzBabN/UvNOx1vpvvPc=",
         "generated/generated_extension_loader.cpp": "sha256-N10FrK43UVjH36bZIzfblhpMKk0Xe7Qi1wIZAkai2ng=",
-        "loadable_extension.bzl": "sha256-1hr4jmv35Yr4hzGd7Z798s+fkftSmUvQmGV3Cv4FEXk=",
+        "loadable_extension.bzl": "sha256-z3IlEVyzoT7V2FkmntciHAT6bA6dCamMqaQ9SD1F5fU=",
         "tools/shell/BUILD.bazel": "sha256-W+R7d6lkBlnDcAlotadamheXhMrBN/eQhuOc0PXOhEA=",
         "unity.bzl": "sha256-dwJDXiK0owcQ56b8uKLLYQqi8fZpMiniH+2oqgtt+mI="
     }

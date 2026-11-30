@@ -81,19 +81,23 @@ build --@duckdb//:parquet=false
 binaries. Except for those written against DuckDB's stable C API, they use its internal
 C++ interface, so they work here only if your build is binary compatible with DuckDB's.
 That depends on your toolchain as well as on this build, and DuckDB does not check it: it
-compares the DuckDB version and a platform name such as `linux_amd64`, and an incompatible
-extension may crash. So treat them as best effort, and prefer the flags above for the
-extensions they cover.
+compares the DuckDB version and a platform name such as `linux_amd64`. Loading an
+incompatible extension is undefined behaviour: it can crash, return wrong results or
+corrupt memory and data. So treat them as best effort, and prefer the flags above for the
+extensions they cover, which are compiled with the rest of your build.
 
-CI loads a few of them on each platform it tests, which is a sample. Builds to be wary of
-are those with another C++ standard library than DuckDB's releases use (libc++ on Linux),
-the debug runtime on Windows (`/MDd` or `/MTd`), or a `DEBUG` define.
+Builds known to be incompatible report a platform name of their own, such as
+`linux_amd64_libcxx`, and DuckDB then refuses the published extensions. Those are libc++
+on Linux, libc++ with another ABI version than 1, libstdc++'s debug mode
+(`_GLIBCXX_DEBUG`), the debug runtime on Windows (`/MDd` or `/MTd`), a `DEBUG` define and
+a `STANDARD_VECTOR_SIZE` other than the default. Other incompatible builds are not
+detected. CI loads a few extensions on each platform it tests, but that is a sample and
+no proof.
 
-For such a build, set a platform name of your own. DuckDB then refuses extensions made for
-another platform instead of loading them:
+To refuse the published extensions in any other build, set a platform name of your own:
 
 ```
-build --@duckdb//:custom_platform=linux_amd64_libcxx
+build --@duckdb//:custom_platform=my_platform
 ```
 
 DuckDB 2.0 installs and loads known extensions by itself when a query needs one. To stop

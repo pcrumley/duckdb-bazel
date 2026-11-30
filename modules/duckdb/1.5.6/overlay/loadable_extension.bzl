@@ -63,11 +63,13 @@ def loadable_test_extension(name, srcs, entry_point, abi_type, duckdb_version, o
     native.genrule(
         name = name + "_loadable_extension",
         testonly = True,
-        srcs = [name + "_loadable_library_file"],
+        # The tool is an input rather than in tools, so that it is built in the same
+        # configuration as DuckDB: it records the platform name it is compiled with.
+        srcs = [
+            name + "_loadable_library_file",
+            "//:append_extension_metadata",
+        ],
         outs = [out or "test/extension/%s.duckdb_extension" % name],
-        cmd = "$(execpath //:append_extension_metadata) $< $@ %s %s default-version $(DUCKDB_CUSTOM_PLATFORM)" % (abi_type, duckdb_version),
-        cmd_bat = "$(execpath //:append_extension_metadata) $< $@ %s %s default-version $(DUCKDB_CUSTOM_PLATFORM)" % (abi_type, duckdb_version),
-        # For the make variable above, which is empty unless the flag is set.
-        toolchains = ["//:custom_platform"],
-        tools = ["//:append_extension_metadata"],
+        cmd = "$(execpath //:append_extension_metadata) $(execpath %s_loadable_library_file) $@ %s %s default-version" % (name, abi_type, duckdb_version),
+        cmd_bat = "$(execpath //:append_extension_metadata) $(execpath %s_loadable_library_file) $@ %s %s default-version" % (name, abi_type, duckdb_version),
     )
