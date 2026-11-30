@@ -109,12 +109,17 @@ jobs:
   # Upstream's own test suite, against an optimised build with every extension. A job of
   # its own because it needs an optimised build of DuckDB, separate from the smoke job's.
   unittest:
-    name: DuckDB test suite (${{ matrix.os }})
+    name: DuckDB test suite (${{ matrix.os }}${{ matrix.version && format(', {0}', matrix.version) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+        # The version the smoke workspace names, on every platform, and the older one
+        # that is also published, on one.
+        version: [""]
+        include:
+          - {os: ubuntu-24.04, version: 1.5.6}
     timeout-minutes: 180
     defaults:
       run:
@@ -136,11 +141,20 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/duckdb-bazel-disk-cache
-          key: disk-cache-unittest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}
-          restore-keys: disk-cache-unittest-${{ runner.os }}-${{ runner.arch }}-
+          key: disk-cache-unittest${{ matrix.version }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}
+          restore-keys: disk-cache-unittest${{ matrix.version }}-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Mark start of build
         run: touch "$RUNNER_TEMP/build-start"
+
+      - name: Select the module version
+        if: matrix.version != ''
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          test -d "../../modules/duckdb/$VERSION"
+          sed -i.bak "s/\(name = \"duckdb\", version = \)\"[^\"]*\"/\1\"$VERSION\"/" MODULE.bazel
+          grep '"duckdb"' MODULE.bazel
 
       # On Windows the suite is built with clang-cl, the compiler upstream builds and
       # tests its Windows releases with. The smoke job covers MSVC.
@@ -172,7 +186,7 @@ jobs:
         with:
           path: ~/.cache/duckdb-bazel-disk-cache
           key: >-
-            disk-cache-unittest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}${{
+            disk-cache-unittest${{ matrix.version }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}${{
             job.status != 'success' && format('-failed-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
   # Every run saves its disk caches under new keys, and a restore takes the newest, so

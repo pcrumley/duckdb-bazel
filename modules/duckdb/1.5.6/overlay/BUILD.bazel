@@ -3,7 +3,8 @@
 Mirrors upstream's CMake build: the core library in src/, the vendored libraries in
 third_party/ that it always links, and the in-tree extensions selected by flags.
 
-NDEBUG and the C++ standard are left to the consumer's toolchain and compilation mode.
+The C++ standard is left to the consumer's toolchain. Assertions follow the compilation
+mode: see COMMON_DEFINES.
 Upstream's release build is the equivalent of `-c opt`, and as there DuckDB is then
 compiled with -O3 rather than the toolchain's usual -O2.
 """
@@ -112,11 +113,24 @@ DUCKDB_VERSION = "v1.5.6"
 # Short commit id of the release tag, as reported by `PRAGMA version`.
 DUCKDB_SOURCE_ID = "069cc9f9b5"
 
-COMMON_DEFINES = ["DUCKDB_BUILD_LIBRARY"]
+COMMON_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + select({
+    # Without NDEBUG, as in Bazel's default compilation mode, DuckDB's internal assertions
+    # are the C library's assert, and a failed one aborts the process of whoever links
+    # DuckDB. DUCKDB_FORCE_ASSERT makes them throw DuckDB's InternalException instead. So
+    # the build picks one by compilation mode rather than rely on what the toolchain
+    # defines: NDEBUG for -c opt, which toolchains usually define there anyway, and
+    # DUCKDB_FORCE_ASSERT otherwise.
+    ":opt": ["NDEBUG"],
+    "//conditions:default": ["DUCKDB_FORCE_ASSERT"],
+})
 
 # What upstream's CMake build passes to MSVC. Selected by operating system, so it assumes
 # the Windows toolchain takes MSVC-style flags (MSVC or clang-cl).
 MSVC_COPTS = [
+    # CMake defines these two for every MSVC build. DuckDB tests WIN32 where it leaves
+    # temporary files untruncated on Windows, and so does the tpch data generator.
+    "/DWIN32",
+    "/D_WINDOWS",
     "/bigobj",
     "/utf-8",
     "/D_CRT_SECURE_NO_WARNINGS",

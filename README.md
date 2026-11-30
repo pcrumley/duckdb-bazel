@@ -29,7 +29,17 @@ bazel_dep(name = "duckdb", version = "2.0.1")
 Then depend on `@duckdb` from a `cc_library`, `cc_binary` or `cc_test` and
 `#include "duckdb.hpp"` (C++ API) or `"duckdb.h"` (C API).
 
-Requires Bazel 7.2.1 or newer.
+Requires Bazel 7.2.1 or newer. The build leaves the C++ standard to your toolchain: DuckDB
+2.0 needs C++17 or newer, which is the default of Bazel's own toolchains, and 1.5 needs
+C++11.
+
+DuckDB 1.x and 2.x have different compatibility levels, so Bazel reports an error if
+modules in your build ask for both, rather than give them all 2.x. Choose one with
+`single_version_override` in your root module.
+
+Outside `-c opt`, DuckDB is built with its internal assertions on (`DUCKDB_FORCE_ASSERT`)
+and is much slower: a failed assertion is then a DuckDB exception, not an abort of your
+process. `-c opt` gets `NDEBUG`, as upstream's release build.
 
 On Windows the build passes MSVC-style compiler flags, so it needs MSVC or clang-cl, and
 `@duckdb` defines `DUCKDB_STATIC_BUILD` for your targets, as static linking needs.
@@ -49,31 +59,36 @@ as upstream's own build does, for example with `copts = ["/utf-8"]` on those tar
 - Linked extensions, `core_functions` included, are registered by a static initialiser in
   the library. A database opened before that runs, from a static initialiser of your
   own, has no extensions. Open databases from `main` onwards.
-- Outside `-c opt`, DuckDB is built with its internal assertions on
-  (`DUCKDB_FORCE_ASSERT`) and is much slower. 2.0 does not compile in Bazel's default
-  mode without them. The build chooses by compilation mode: `-c opt` gets `NDEBUG`.
+- The `json` and `icu` extensions are linked by default, as upstream links them into
+  every build of 2.0.
 
 ### Extensions
 
 DuckDB's in-tree extensions are linked into the library according to flags. The defaults
-match upstream's build.
+are the extensions upstream links into every build: `parquet` in 1.5, and `parquet`, `json`
+and `icu` in 2.0.
 
 | Extension | Flag | Default |
 |---|---|---|
 | `core_functions` | always linked | on |
 | `parquet` | `--@duckdb//:parquet` | on |
-| `json` | `--@duckdb//:json` | off |
+| `json` | `--@duckdb//:json` | on in 2.0, off in 1.5 |
 | `autocomplete` | `--@duckdb//:autocomplete` | off |
-| `icu` | `--@duckdb//:icu` | off |
+| `icu` | `--@duckdb//:icu` | on in 2.0, off in 1.5 |
 | `tpch` | `--@duckdb//:tpch` | off |
 | `tpcds` | `--@duckdb//:tpcds` | off |
 
 For example, in `.bazelrc`:
 
 ```
-build --@duckdb//:json=true
+build --@duckdb//:tpch=true
 build --@duckdb//:parquet=false
 ```
+
+These are flags of the build, so only whoever runs Bazel can set them: a library that
+depends on `@duckdb` cannot ask for an extension in its own build files, and has to tell
+its users which flags it needs. Extensions outside DuckDB's source tree are not covered at
+all: see the end of the next section.
 
 ### Prebuilt extensions
 
@@ -228,8 +243,9 @@ modules/duckdb/
       unity.bzl              macro that compiles a source directory as one unit
       bazel/                 entry point that runs upstream's test runner under Bazel
       bazel/test_module/     module the BCR presubmit tests DuckDB with
+      loadable_extension.bzl macro that builds a loadable extension, for the tests
       tools/shell/           package of the command-line shell
-      generated/             stand-ins for files upstream's CMake generates
+      generated/             stand-ins for files upstream's CMake generates (1.5 only)
 e2e/smoke/                   consumer workspace that resolves duckdb from this checkout
 tools/update_integrity.py    syncs overlay/MODULE.bazel and the hashes in source.json
 tools/bump_version.py        adds a DuckDB version, starting from an existing one

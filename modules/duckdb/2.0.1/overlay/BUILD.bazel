@@ -3,7 +3,8 @@
 Mirrors upstream's CMake build: the core library in src/, the vendored libraries in
 third_party/ that it always links, and the in-tree extensions selected by flags.
 
-NDEBUG and the C++ standard are left to the consumer's toolchain and compilation mode.
+The C++ standard is left to the consumer's toolchain, and has to be C++17 or newer.
+Assertions follow the compilation mode: see COMMON_DEFINES.
 Upstream's release build is the equivalent of `-c opt`, and as there DuckDB is then
 compiled with -O3 rather than the toolchain's usual -O2.
 """
@@ -77,14 +78,17 @@ custom_platform_define(
     visibility = ["//visibility:private"],
 )
 
-# In-tree extensions that can be linked into the library, and whether they are by default
-# (the defaults match upstream's). core_functions is always linked. Set with, for example:
-#   --@duckdb//:json=true
+# In-tree extensions that can be linked into the library, and whether they are by default.
+# The defaults are the ones upstream links into every build of 2.0 (parquet, json and icu,
+# in extension/extension_config.cmake). Without json or icu linked, DuckDB 2.0 downloads
+# and loads the published binary the first time a query needs one. core_functions is
+# always linked. Set with, for example:
+#   --@duckdb//:tpch=true
 #   --@duckdb//:parquet=false
 OPTIONAL_EXTENSIONS = {
     "autocomplete": False,
-    "icu": False,
-    "json": False,
+    "icu": True,
+    "json": True,
     "parquet": True,
     "tpcds": False,
     "tpch": False,
@@ -744,6 +748,13 @@ cc_library(
     ],
 )
 
+# Fails with one clear line if the toolchain compiles an older standard than DuckDB needs.
+cc_library(
+    name = "cxx_standard",
+    srcs = ["bazel/cxx_standard.cpp"],
+    visibility = ["//visibility:private"],
+)
+
 # The core library's own sources. It must not depend on :extension_loader, even
 # privately: every header of a dependency is an input to each of these ~1,380 compile
 # actions, so adding an extension to generated_extension_headers.hpp would change all
@@ -760,6 +771,7 @@ unity_cc_library(
     copts = DUCKDB_COPTS,
     implementation_deps = [
         ":allocator",
+        ":cxx_standard",
         ":fastpforlib",
         ":fmt",
         ":fsst",

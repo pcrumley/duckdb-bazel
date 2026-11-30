@@ -3,8 +3,8 @@
     "integrity": "sha256-H63L6eaeFHD5CTtrzeCNr0d9cpxEnlmoB/RcNGYiCZs=",
     "strip_prefix": "duckdb-1.5.6",
     "overlay": {
-        "BUILD.bazel": "sha256-udcHi8uEMqlnYis2oYw+KvDeaPJvXK4bZOJmw9Zzn5A=",
-        "MODULE.bazel": "sha256-66SPJJPWGtB3O6W/rSHC+R4ilgSfMZO7nZtnlEjCU7I=",
+        "BUILD.bazel": "sha256-jCw/1XhDb2t9FHpOXqc5Cg4PXrYOhVMn0tVdlXvrNFE=",
+        "MODULE.bazel": "sha256-WjzqwFp+74SEPvdLB6XUCAgzTxr9JK7Mjr7oteDM9h4=",
         "bazel/append_extension_metadata.cpp": "sha256-cNSHAxYgjzwWPOYb5oVBenOPC/CBuWUV5lyGM7jtc1w=",
         "bazel/platform_name.hpp": "sha256-2DPXBtVyjuvQ73jfHYa+0QQEkTUBsPQgopoCKtB9FlQ=",
         "bazel/pragma_version.cpp": "sha256-LwHhYq5x5mVzMuEweLaHcYbSHZ9c0PyCY7+DOmiWGw0=",
