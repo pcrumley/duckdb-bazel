@@ -123,7 +123,9 @@ def check(shell: Shell, name: str, repository: str, query: str, expected: str) -
         return "failed"
 
     result = shell.run(f"LOAD {name}; {query}")
-    if result.returncode != 0 or result.stdout.strip() != expected:
+    # Statements before the last one, CREATE SECRET say, may print a line too.
+    answer = (result.stdout.splitlines() or [""])[-1]
+    if result.returncode != 0 or answer != expected:
         print(f"::error::{name}: LOAD or its query failed, expected {expected!r}")
         print(describe(result))
         return "failed"
