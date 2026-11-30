@@ -65,7 +65,9 @@ def loadable_test_extension(name, srcs, entry_point, abi_type, duckdb_version, o
         testonly = True,
         srcs = [name + "_loadable_library_file"],
         outs = [out or "test/extension/%s.duckdb_extension" % name],
-        cmd = "$(execpath //:append_extension_metadata) $< $@ %s %s default-version" % (abi_type, duckdb_version),
-        cmd_bat = "$(execpath //:append_extension_metadata) $< $@ %s %s default-version" % (abi_type, duckdb_version),
+        cmd = "$(execpath //:append_extension_metadata) $< $@ %s %s default-version $(DUCKDB_CUSTOM_PLATFORM)" % (abi_type, duckdb_version),
+        cmd_bat = "$(execpath //:append_extension_metadata) $< $@ %s %s default-version $(DUCKDB_CUSTOM_PLATFORM)" % (abi_type, duckdb_version),
+        # For the make variable above, which is empty unless the flag is set.
+        toolchains = ["//:custom_platform"],
         tools = ["//:append_extension_metadata"],
     )

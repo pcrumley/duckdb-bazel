@@ -2,11 +2,11 @@
 // appending the metadata that DuckDB reads from the end of the file. Does what
 // upstream's scripts/append_metadata.cmake does.
 //
-//   append_extension_metadata <library> <output> <abi type> <duckdb version> <extension version>
+//   append_extension_metadata <library> <output> <abi type> <duckdb version> <extension version> [platform]
 //
-// The platform recorded is the one this tool is compiled for, as upstream's build
-// records the platform of a program it runs. So the result is only loadable when the
-// build is not a cross-compilation.
+// Without the last argument, the platform recorded is the one this tool is compiled for,
+// as upstream's build records the platform of a program it runs. So the result is then
+// only loadable when the build is not a cross-compilation.
 
 #include "duckdb/common/platform.hpp"
 
@@ -27,8 +27,8 @@ std::string Field(const std::string &value) {
 } // namespace
 
 int main(int argc, char *argv[]) {
-	if (argc != 6) {
-		std::cerr << "usage: " << argv[0] << " <library> <output> <abi type> <duckdb version> <extension version>\n";
+	if (argc != 6 && argc != 7) {
+		std::cerr << "usage: " << argv[0] << " <library> <output> <abi type> <duckdb version> <extension version> [platform]\n";
 		return 1;
 	}
 	std::ifstream input(argv[1], std::ios::binary);
@@ -52,7 +52,7 @@ int main(int argc, char *argv[]) {
 	footer += Field(argv[3]);
 	footer += Field(argv[5]);
 	footer += Field(argv[4]);
-	footer += Field(duckdb::DuckDBPlatform());
+	footer += Field(argc == 7 ? argv[6] : duckdb::DuckDBPlatform());
 	footer += Field("4");
 	// Room for a signature. These extensions are not signed.
 	footer += std::string(256, '\0');

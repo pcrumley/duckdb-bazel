@@ -8,7 +8,7 @@ Upstream's release build is the equivalent of `-c opt`, and as there DuckDB is t
 compiled with -O3 rather than the toolchain's usual -O2.
 """
 
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -38,6 +38,23 @@ config_setting(
     name = "jemalloc_enabled",
     constraint_values = ["@platforms//os:linux"],
     flag_values = {":jemalloc": "true"},
+)
+
+# Replaces the platform name DuckDB reports, such as linux_amd64. DuckDB only installs and
+# loads extensions built for the platform it reports, so a name of your own keeps it from
+# using the prebuilt ones where they are not binary compatible with your build. The same
+# as DUCKDB_EXPLICIT_PLATFORM in upstream's CMake build:
+#   --@duckdb//:custom_platform=linux_amd64_libcxx
+string_flag(
+    name = "custom_platform",
+    build_setting_default = "",
+    make_variable = "DUCKDB_CUSTOM_PLATFORM",
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "default_platform",
+    flag_values = {":custom_platform": ""},
 )
 
 # In-tree extensions that can be linked into the library, and whether they are by default
@@ -631,6 +648,29 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
+# The only core source that knows DuckDB's version and platform. A separate target, like
+# the allocator, so that setting custom_platform recompiles this and nothing else.
+VERSION_SRCS = ["src/function/table/version/pragma_version.cpp"]
+
+cc_library(
+    name = "version_info",
+    srcs = VERSION_SRCS,
+    copts = DUCKDB_COPTS,
+    local_defines = CORE_DEFINES + [
+        'DUCKDB_VERSION=\\"%s\\"' % DUCKDB_VERSION,
+        'DUCKDB_SOURCE_ID=\\"%s\\"' % DUCKDB_SOURCE_ID,
+    ] + select({
+        ":default_platform": [],
+        "//conditions:default": ["DUCKDB_CUSTOM_PLATFORM=$(DUCKDB_CUSTOM_PLATFORM)"],
+    }),
+    # For the make variable above.
+    toolchains = [":custom_platform"],
+    deps = [
+        ":headers",
+        ":third_party_headers",
+    ],
+)
+
 # The core library's own sources. It must not depend on :extension_loader, even
 # privately: every header of a dependency is an input to each of these ~1,380 compile
 # actions, so adding an extension to generated_extension_headers.hpp would change all
@@ -642,7 +682,7 @@ unity_cc_library(
     name = "core",
     srcs = glob(
         ["src/**/*.cpp"],
-        exclude = ALLOCATOR_SRCS,
+        exclude = ALLOCATOR_SRCS + VERSION_SRCS,
     ),
     copts = DUCKDB_COPTS,
     implementation_deps = [
@@ -659,6 +699,7 @@ unity_cc_library(
         ":skiplist",
         ":third_party_headers",
         ":utf8proc",
+        ":version_info",
         ":yyjson",
         ":zstd",
     ],
@@ -674,10 +715,7 @@ unity_cc_library(
             "-lm",
         ],
     }),
-    local_defines = CORE_DEFINES + [
-        'DUCKDB_VERSION=\\"%s\\"' % DUCKDB_VERSION,
-        'DUCKDB_SOURCE_ID=\\"%s\\"' % DUCKDB_SOURCE_ID,
-    ],
+    local_defines = CORE_DEFINES,
     non_unity_dirs = [
         "src/common/vector_operations",
         "src/main/extension",

@@ -75,6 +75,32 @@ build --@duckdb//:json=true
 build --@duckdb//:parquet=false
 ```
 
+### Prebuilt extensions
+
+`INSTALL` and `LOAD` fetch extensions that DuckDB publishes, compiled for its own release
+binaries. Except for those written against DuckDB's stable C API, they use its internal
+C++ interface, so they work here only if your build is binary compatible with DuckDB's.
+That depends on your toolchain as well as on this build, and DuckDB does not check it: it
+compares the DuckDB version and a platform name such as `linux_amd64`, and an incompatible
+extension may crash. So treat them as best effort, and prefer the flags above for the
+extensions they cover.
+
+CI loads a few of them on each platform it tests, which is a sample. Builds to be wary of
+are those with another C++ standard library than DuckDB's releases use (libc++ on Linux),
+the debug runtime on Windows (`/MDd` or `/MTd`), or a `DEBUG` define.
+
+For such a build, set a platform name of your own. DuckDB then refuses extensions made for
+another platform instead of loading them:
+
+```
+build --@duckdb//:custom_platform=linux_amd64_libcxx
+```
+
+DuckDB 2.0 installs and loads known extensions by itself when a query needs one. To stop
+that, set `autoinstall_known_extensions` and `autoload_known_extensions` to `false`.
+
+Extensions outside DuckDB's own source tree cannot be built from source with this module.
+
 ### jemalloc
 
 On Linux, DuckDB uses its vendored jemalloc for its own allocations, as upstream's builds
@@ -173,6 +199,7 @@ e2e/smoke/                   consumer workspace that resolves duckdb from this c
 tools/update_integrity.py    syncs overlay/MODULE.bazel and the hashes in source.json
 tools/bump_version.py        adds a DuckDB version, starting from an existing one
 tools/presubmit_tree.py      lays out a version's source tree as a registry does
+tools/check_prebuilt_extensions.py  loads DuckDB's published extensions into a shell
 ```
 
 ## Develop
