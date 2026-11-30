@@ -1,11 +1,11 @@
-// Gives DuckDB a platform name of its own in builds known not to be binary compatible with
-// the extensions DuckDB publishes. DuckDB loads an extension if it was built for the same
-// DuckDB version and platform name, and cannot tell that, say, its std::string has another
-// layout. Under another name it refuses the extension rather than run into undefined
-// behaviour.
+// Chooses the platform name DuckDB reports. DuckDB loads an extension if it was built for
+// the same DuckDB version and platform name, and cannot tell that, say, its std::string has
+// another layout. Under a name that none of the extensions DuckDB publishes has, it refuses
+// them rather than run into undefined behaviour.
 //
-// This catches the cases below, not every incompatible build. --@duckdb//:custom_platform
-// overrides the name. Include this before any of DuckDB's headers.
+// Only a build with --@duckdb//:prebuilt_extensions=true that is none of the cases below
+// reports DuckDB's own name. --@duckdb//:custom_platform overrides all of this. Include this
+// before any of DuckDB's headers.
 
 #pragma once
 
@@ -16,21 +16,24 @@
 
 #if defined(DEBUG)
 // Some of DuckDB's classes have extra members.
-#define DUCKDB_BAZEL_INCOMPATIBLE debug
+#define DUCKDB_BAZEL_PLATFORM_SUFFIX debug
 #elif defined(STANDARD_VECTOR_SIZE) && STANDARD_VECTOR_SIZE != 2048
-#define DUCKDB_BAZEL_INCOMPATIBLE vector_size
+#define DUCKDB_BAZEL_PLATFORM_SUFFIX vector_size
 #elif defined(_LIBCPP_VERSION) && defined(__linux__) && !defined(__ANDROID__)
 // DuckDB's releases use libstdc++ on Linux.
-#define DUCKDB_BAZEL_INCOMPATIBLE libcxx
+#define DUCKDB_BAZEL_PLATFORM_SUFFIX libcxx
 #elif defined(_LIBCPP_ABI_VERSION) && _LIBCPP_ABI_VERSION != 1
-#define DUCKDB_BAZEL_INCOMPATIBLE libcxx_abi
+#define DUCKDB_BAZEL_PLATFORM_SUFFIX libcxx_abi
 #elif defined(_GLIBCXX_DEBUG)
-#define DUCKDB_BAZEL_INCOMPATIBLE libstdcxx_debug
+#define DUCKDB_BAZEL_PLATFORM_SUFFIX libstdcxx_debug
 #elif defined(_MSC_VER) && (defined(_DEBUG) || (defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL != 0))
-#define DUCKDB_BAZEL_INCOMPATIBLE debug_runtime
+#define DUCKDB_BAZEL_PLATFORM_SUFFIX debug_runtime
+#elif !defined(DUCKDB_BAZEL_PREBUILT_EXTENSIONS)
+// Not known to be incompatible, but not known to be compatible either.
+#define DUCKDB_BAZEL_PLATFORM_SUFFIX bazel
 #endif
 
-#ifdef DUCKDB_BAZEL_INCOMPATIBLE
+#ifdef DUCKDB_BAZEL_PLATFORM_SUFFIX
 
 #if defined(_WIN32)
 #define DUCKDB_BAZEL_OS windows_
@@ -53,8 +56,8 @@
 
 #define DUCKDB_BAZEL_JOIN_IMPL(os, arch, reason) os##arch##_##reason
 #define DUCKDB_BAZEL_JOIN(os, arch, reason)      DUCKDB_BAZEL_JOIN_IMPL(os, arch, reason)
-#define DUCKDB_CUSTOM_PLATFORM DUCKDB_BAZEL_JOIN(DUCKDB_BAZEL_OS, DUCKDB_BAZEL_ARCH, DUCKDB_BAZEL_INCOMPATIBLE)
+#define DUCKDB_CUSTOM_PLATFORM DUCKDB_BAZEL_JOIN(DUCKDB_BAZEL_OS, DUCKDB_BAZEL_ARCH, DUCKDB_BAZEL_PLATFORM_SUFFIX)
 
-#endif // DUCKDB_BAZEL_INCOMPATIBLE
+#endif // DUCKDB_BAZEL_PLATFORM_SUFFIX
 
 #endif // DUCKDB_CUSTOM_PLATFORM

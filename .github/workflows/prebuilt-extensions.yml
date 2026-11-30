@@ -84,11 +84,22 @@ jobs:
           "$(cygpath -u "$llvm")/bin/clang-cl.exe" --version
           echo "BAZEL_LLVM=$llvm" >> "$GITHUB_ENV"
 
-      - name: Build the shell
+      - name: Build the shell, with and without prebuilt extensions
         run: |
-          bazel build ${{ matrix.flags }} @duckdb//tools/shell:duckdb
           suffix=${{ runner.os == 'Windows' && '.exe' || '' }}
-          cp -L "$(bazel info ${{ matrix.flags }} bazel-bin)/external/duckdb+/tools/shell/duckdb$suffix" "$RUNNER_TEMP/duckdb$suffix"
+          for allowed in false true; do
+            flags="${{ matrix.flags }} --@duckdb//:prebuilt_extensions=$allowed"
+            bazel build $flags @duckdb//tools/shell:duckdb
+            mkdir -p "$RUNNER_TEMP/$allowed"
+            cp -L "$(bazel info $flags bazel-bin)/external/duckdb+/tools/shell/duckdb$suffix" "$RUNNER_TEMP/$allowed/"
+          done
+
+      # The platform name is what makes DuckDB refuse them.
+      - name: Check that they are refused by default
+        run: |
+          platform=$("$RUNNER_TEMP/false/duckdb" -no-init -csv -noheader -c "PRAGMA platform")
+          echo "$platform"
+          [[ "$platform" == *_bazel* ]]
 
       - name: Load the extensions
-        run: python3 ../../tools/check_prebuilt_extensions.py "$RUNNER_TEMP/duckdb${{ runner.os == 'Windows' && '.exe' || '' }}"
+        run: python3 ../../tools/check_prebuilt_extensions.py "$RUNNER_TEMP/true/duckdb${{ runner.os == 'Windows' && '.exe' || '' }}"

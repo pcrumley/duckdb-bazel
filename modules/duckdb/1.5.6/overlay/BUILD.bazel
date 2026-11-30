@@ -40,12 +40,27 @@ config_setting(
     flag_values = {":jemalloc": "true"},
 )
 
-# Replaces the platform name DuckDB reports, such as linux_amd64. DuckDB only installs and
-# loads extensions built for the platform it reports, so a name of your own keeps it from
-# using the prebuilt ones where they are not binary compatible with your build. Builds
-# known not to be get one by default: see bazel/platform_name.hpp. The same as
+# Let DuckDB use the extensions it publishes. They are compiled against its internal C++
+# interface by another toolchain, and DuckDB cannot tell whether they are binary compatible
+# with this build: if they are not, loading one is undefined behaviour. So they are refused
+# unless this is set, by reporting a platform name that none of them has:
+#   --@duckdb//:prebuilt_extensions=true
+# Builds known to be incompatible refuse them even so: see bazel/platform_name.hpp.
+bool_flag(
+    name = "prebuilt_extensions",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "prebuilt_extensions_enabled",
+    flag_values = {":prebuilt_extensions": "true"},
+)
+
+# Replaces the platform name DuckDB reports, whatever the flag above says. DuckDB only
+# installs and loads extensions built for the platform it reports. The same as
 # DUCKDB_EXPLICIT_PLATFORM in upstream's CMake build:
-#   --@duckdb//:custom_platform=linux_amd64_libcxx
+#   --@duckdb//:custom_platform=my_platform
 string_flag(
     name = "custom_platform",
     build_setting_default = "",
@@ -660,6 +675,9 @@ cc_library(
     defines = select({
         ":default_platform": [],
         "//conditions:default": ["DUCKDB_CUSTOM_PLATFORM=$(DUCKDB_CUSTOM_PLATFORM)"],
+    }) + select({
+        ":prebuilt_extensions_enabled": ["DUCKDB_BAZEL_PREBUILT_EXTENSIONS"],
+        "//conditions:default": [],
     }),
     # For the make variable above.
     toolchains = [":custom_platform"],
