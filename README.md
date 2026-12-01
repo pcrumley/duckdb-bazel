@@ -182,6 +182,14 @@ depend on `@duckdb//:duckdb_shared` instead of `@duckdb`. A binary must not get 
 The library itself is `@duckdb//:libduckdb`: `libduckdb.so`, `libduckdb.dylib` or
 `duckdb.dll`, holding the core and the extensions your flags select.
 
+The shared library does not export the vendored mbedtls and fsst, as upstream's does not,
+so that it can share a process with another copy of either. The rest of what DuckDB
+vendors is in namespaces of its own (`duckdb_re2` and so on). Two exceptions to know of:
+with `tpch` or `tpcds` linked, which upstream's `libduckdb` does not hold, the library
+exports their data generators' global names, such as `seed` and `verbose`. And linked
+statically, DuckDB's `mbedtls_*` functions are in your binary under their own names, as
+with upstream's static library, so do not link another mbedtls next to it.
+
 ### Optimisation
 
 Build with `-c opt` for anything but development: that is the equivalent of upstream's
