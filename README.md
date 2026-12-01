@@ -99,6 +99,11 @@ depends on your toolchain, and DuckDB does not check it: it compares the DuckDB 
 a platform name such as `linux_amd64`. Loading an incompatible extension is undefined
 behaviour: it can crash, return wrong results or corrupt memory and data.
 
+DuckDB built from source with CMake does not refuse them either way. This build is
+stricter because of who builds it: most people use DuckDB's release binaries, which the
+extensions are made for, while everyone who depends on this module compiles DuckDB with
+their own toolchain and flags, so a build that does not match is much more likely here.
+
 So this build reports a platform name that no published extension has, such as
 `linux_amd64_bazel`. `INSTALL` then finds nothing to download, and `LOAD` reports that the
 extension is for another platform. (DuckDB's own `allow_unsigned_extensions` and
