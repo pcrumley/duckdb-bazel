@@ -55,12 +55,15 @@ def main() -> int:
     args = parser.parse_args()
 
     jobs_seen = set()
+    unknown = 0
     for cache in caches_newest_first(args.repository, args.ref):
         job = job_of(cache["key"])
         if job is None:
             # GitHub records nothing about the job that saved a cache, only the key. One
-            # that is not understood is left alone.
-            print(f"::warning::not a key this script knows, kept: {cache['key']}")
+            # that is not understood is left alone, and fails the run: the workflow's
+            # keys and HASH_AND_SUFFIX above no longer agree.
+            print(f"::error::not a key this script knows, kept: {cache['key']}")
+            unknown += 1
             continue
         if job not in jobs_seen:
             jobs_seen.add(job)
@@ -69,7 +72,7 @@ def main() -> int:
         print(f"deleting {cache['key']}")
         if not args.dry_run:
             gh_api("--method", "DELETE", f"repos/{args.repository}/actions/caches/{cache['id']}")
-    return 0
+    return 1 if unknown else 0
 
 
 if __name__ == "__main__":
