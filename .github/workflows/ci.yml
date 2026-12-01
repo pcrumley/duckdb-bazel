@@ -70,6 +70,23 @@ jobs:
       - name: Test with every optional extension
         run: bazel test //... --keep_going
 
+      # The vendored mbedtls and fsst must not be among the shared library's exports:
+      # see bazel/libduckdb_hidden.map. Not on Windows, where a DLL exports only what
+      # DuckDB marks. The linker takes a list that matches nothing without complaint,
+      # hence the check; duckdb_open shows that the listing itself works.
+      - name: Check what the shared library exports
+        if: runner.os != 'Windows'
+        run: |
+          bazel build @duckdb//:libduckdb
+          library=$(bazel cquery --output=files @duckdb//:libduckdb 2>/dev/null)
+          if [[ "$RUNNER_OS" == macOS ]]; then nm -gU "$library"; else nm -D --defined-only "$library"; fi |
+            awk '{print $NF}' > "$RUNNER_TEMP/exports"
+          grep -qE '^_?duckdb_open$' "$RUNNER_TEMP/exports"
+          if grep -E '^_?(mbedtls_|_Z[0-9]+mbedtls_|_ZNK?7libfsst|_ZNK?22MbedTLS|_ZT[ISV]N?7libfsst|_ZT[ISV]22MbedTLS)' "$RUNNER_TEMP/exports"; then
+            echo "::error::the shared library exports symbols of the vendored mbedtls or fsst"
+            exit 1
+          fi
+
       - name: Test with no optional extensions, no jemalloc, static link
         run: >
           bazel test //... --keep_going
