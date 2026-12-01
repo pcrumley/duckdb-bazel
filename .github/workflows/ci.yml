@@ -174,3 +174,35 @@ jobs:
           key: >-
             disk-cache-unittest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}${{
             job.status != 'success' && format('-failed-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+
+  # Every run saves its disk caches under new keys, and a restore takes the newest, so
+  # the older ones of the same job and branch are never read again. Left in place they
+  # fill the 10 GB the repository gets, and GitHub then evicts the oldest caches, which
+  # are main's: the ones a new pull request starts from.
+  prune-caches:
+    name: Delete superseded caches
+    needs: [smoke, unittest]
+    if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the newest disk cache of each job on this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        # A key is a job's prefix, the hash of the build files and, after a failed job,
+        # a suffix. The list comes newest first.
+        run: |
+          gh api --paginate "repos/$REPOSITORY/actions/caches?ref=$REF&key=disk-cache-&sort=created_at&direction=desc&per_page=100" \
+            --jq '.actions_caches[] | [.id, .key] | @tsv' |
+            awk -F'\t' '{
+              job = $2
+              sub(/-[0-9a-f]{64}(-failed-[0-9]+-[0-9]+)?$/, "", job)
+              if (seen[job]++) print $1 "\t" $2
+            }' > superseded
+          while IFS=$'\t' read -r id key; do
+            echo "deleting $key"
+            gh api --method DELETE "repos/$REPOSITORY/actions/caches/$id"
+          done < superseded
