@@ -160,8 +160,12 @@ link it into your program and register it with `DuckDB::LoadStaticExtension`.
 
 On Linux, DuckDB uses its vendored jemalloc for its own allocations, as upstream's builds
 do. It is prefixed (`duckdb_je_*`) and does not replace `malloc` for the rest of your
-process. Upstream does not support it on musl; turn it off there, or anywhere you prefer
-the system allocator:
+process.
+
+Upstream does not support jemalloc with musl, the C library of Alpine Linux and of many
+static builds, and this build cannot tell which C library your toolchain uses. If yours
+uses musl, turn jemalloc off. You can also turn it off if you simply prefer the system
+allocator:
 
 ```
 build --@duckdb//:jemalloc=false
