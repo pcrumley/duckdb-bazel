@@ -238,9 +238,12 @@ directory, which Bazel only creates there when asked, and which needs permission
 create symbolic links (administrator rights or Developer Mode).
 
 Upstream builds and tests DuckDB 2.0 on Windows with clang-cl, not with MSVC's own
-compiler, and so does CI here for the test suite. With MSVC the library builds and passes
-the smoke test, but a few of DuckDB's tests fail. `e2e/smoke/.bazelrc` shows how to
-select clang-cl (`--config=clang-cl`).
+compiler, so clang-cl is the compiler to prefer; `e2e/smoke/.bazelrc` shows how to select
+it (`--config=clang-cl`). CI here runs the suite with both. With MSVC one of DuckDB's
+tests fails, `test/sql/function/timestamp/date_trunc_fixed_overflow.test`:
+`date_trunc('hour', ...)` of a timestamp next to the smallest one returns a timestamp
+far in the future where it should report that the date is out of range. That is a wrong
+answer, not a crash, so other overflow checks may behave the same way with MSVC.
 
 ### Build time
 
