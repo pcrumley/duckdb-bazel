@@ -111,11 +111,11 @@ jobs:
       # twice. The module gives the two a name in common so that it does not link.
       - name: Check that a program cannot link DuckDB both statically and dynamically
         run: |
-          if bazel build --dynamic_mode=off //:both_linkages 2> "$RUNNER_TEMP/both.log"; then
+          if bazel build --dynamic_mode=off //:both_linkages > "$RUNNER_TEMP/both.log" 2>&1; then
             echo "::error::a program with DuckDB linked statically and dynamically was built"
             exit 1
           fi
-          grep -m1 duckdb_is_linked_twice "$RUNNER_TEMP/both.log"
+          grep -m1 duckdb_is_linked_twice "$RUNNER_TEMP/both.log" || { cat "$RUNNER_TEMP/both.log"; exit 1; }
 
       - name: Test with no optional extensions, no jemalloc, static link
         run: >

@@ -110,11 +110,11 @@ jobs:
       - name: Check that packed structures stop a build with prebuilt extensions allowed
         run: |
           packed=${{ runner.os == 'Windows' && '-Zp1' || '-fpack-struct' }}
-          if bazel build ${{ matrix.flags }} --@duckdb//:prebuilt_extensions=true "--copt=$packed" @duckdb//:build_checks 2> "$RUNNER_TEMP/packed.log"; then
+          if bazel build ${{ matrix.flags }} --@duckdb//:prebuilt_extensions=true "--copt=$packed" @duckdb//:build_checks > "$RUNNER_TEMP/packed.log" 2>&1; then
             echo "::error::a build with $packed and prebuilt extensions allowed was accepted"
             exit 1
           fi
-          grep -m1 "cannot be used with packed structures" "$RUNNER_TEMP/packed.log"
+          grep -m1 "cannot be used with packed structures" "$RUNNER_TEMP/packed.log" || { cat "$RUNNER_TEMP/packed.log"; exit 1; }
 
       # Loads them into the build with the flag, and checks that the one without refuses
       # the same files.
