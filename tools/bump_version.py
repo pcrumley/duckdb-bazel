@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Add a new DuckDB version to the registry, starting from an existing one.
 
-    tools/bump_version.py 1.5.5 1.5.6
+    tools/bump_version.py 1.5.6 1.5.7
 
 Copies modules/duckdb/<old> to modules/duckdb/<new>, points it at the new release
 archive (URL, integrity, commit id) and adds the version to metadata.json. If the smoke
@@ -74,7 +74,7 @@ class Edit:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("old", help="existing version to copy, for example 1.5.5")
+    parser.add_argument("old", help="existing version to copy, for example 1.5.6")
     parser.add_argument("new", help="version to add, for example 1.5.6")
     args = parser.parse_args()
 
