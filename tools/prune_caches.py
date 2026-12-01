@@ -41,8 +41,10 @@ def caches_newest_first(repository: str, ref: str) -> list[dict]:
     return sorted(caches, key=lambda cache: cache["created_at"], reverse=True)
 
 
-def job_of(key: str) -> str:
-    return HASH_AND_SUFFIX.sub("", key)
+def job_of(key: str) -> str | None:
+    """The key without its hash and suffix, or None for a key of another form."""
+    job, matches = HASH_AND_SUFFIX.subn("", key)
+    return job if matches else None
 
 
 def main() -> int:
@@ -55,6 +57,11 @@ def main() -> int:
     jobs_seen = set()
     for cache in caches_newest_first(args.repository, args.ref):
         job = job_of(cache["key"])
+        if job is None:
+            # GitHub records nothing about the job that saved a cache, only the key. One
+            # that is not understood is left alone.
+            print(f"::warning::not a key this script knows, kept: {cache['key']}")
+            continue
         if job not in jobs_seen:
             jobs_seen.add(job)
             print(f"keeping  {cache['key']}")
