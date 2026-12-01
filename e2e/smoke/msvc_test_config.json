@@ -1,0 +1,11 @@
+{
+    "description": "DuckDB's test suite as CI runs it on a build with MSVC: without the one test that fails there.",
+    "skip_tests": [
+        {
+            "reason": "With MSVC, date_trunc returns a wrong timestamp here instead of an error. See the README.",
+            "paths": [
+                "test/sql/function/timestamp/date_trunc_fixed_overflow.test"
+            ]
+        }
+    ]
+}

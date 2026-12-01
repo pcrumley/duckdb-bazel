@@ -198,7 +198,7 @@ jobs:
 
       # On Windows the suite is built with clang-cl, the compiler upstream builds and
       # tests its Windows releases with, and once more with MSVC. One test is left out
-      # with MSVC, which the README names: DuckDB returns a wrong timestamp there
+      # with MSVC, by msvc_test_config.json, which the README names: DuckDB returns a wrong timestamp there
       # instead of an error.
       #
       # The clang-cl that ships with Visual Studio, not the separate LLVM on the runner:
@@ -218,7 +218,7 @@ jobs:
         run: >
           bazel test -c opt @duckdb//:unittest --keep_going --flaky_test_attempts=3
           ${{ runner.os == 'Windows' && matrix.compiler == '' && '--config=clang-cl' || '' }}
-          ${{ matrix.compiler == 'msvc' && '"--test_arg=~test/sql/function/timestamp/date_trunc_fixed_overflow.test"' || '' }}
+          ${{ matrix.compiler == 'msvc' && '--test_arg=--test-config "--test_arg=$(cygpath -m "$PWD/msvc_test_config.json")"' || '' }}
 
       - name: Trim disk cache
         run: find ~/.cache/duckdb-bazel-disk-cache -type f ! -newer "$RUNNER_TEMP/build-start" -delete
