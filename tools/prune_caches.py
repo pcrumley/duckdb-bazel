@@ -37,6 +37,8 @@ def caches_newest_first(repository: str, ref: str) -> list[dict]:
         f"repos/{repository}/actions/caches?ref={ref}&key={PREFIX}&per_page=100",
     )
     caches = [json.loads(line) for line in output.splitlines()]
+    # Sorted here, not left to the order GitHub lists them in. "created_at" is a UTC
+    # time such as 2026-12-01T22:24:31.123Z, so the later time is the greater string.
     return sorted(caches, key=lambda cache: cache["created_at"], reverse=True)
 
 
