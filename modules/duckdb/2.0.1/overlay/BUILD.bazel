@@ -726,6 +726,37 @@ cc_library(
 VERSION_SRCS = ["src/function/table/version/pragma_version.cpp"]
 
 # Chooses the platform name: DuckDB's own, or one that refuses its prebuilt extensions.
+# Compile-time checks of what the build cannot see when it chooses what to compile: see
+# the file.
+cc_library(
+    name = "build_checks",
+    srcs = ["bazel/build_checks.cpp"],
+    local_defines = select({
+        ":jemalloc_enabled": ["DUCKDB_BAZEL_JEMALLOC"],
+        "//conditions:default": [],
+    }) + select({
+        ":prebuilt_extensions_enabled": ["DUCKDB_BAZEL_PREBUILT_EXTENSIONS"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:private"],
+)
+
+# A program must not hold DuckDB twice, linked statically (:duckdb) and in the shared
+# library (:duckdb_shared). Each of the two brings one of these, which define the same
+# name, so that a program with both does not link.
+[
+    cc_library(
+        name = "one_copy_" + linkage,
+        srcs = ["bazel/one_copy.c"],
+        visibility = ["//visibility:private"],
+        alwayslink = True,
+    )
+    for linkage in [
+        "static",
+        "shared",
+    ]
+]
+
 cc_library(
     name = "platform_name",
     hdrs = ["bazel/platform_name.hpp"],
@@ -787,6 +818,7 @@ unity_cc_library(
     copts = DUCKDB_COPTS,
     implementation_deps = [
         ":allocator",
+        ":build_checks",
         ":cxx_standard",
         ":fastpforlib",
         ":fmt",
@@ -837,6 +869,7 @@ cc_library(
     implementation_deps = [
         ":core",
         ":extension_loader",
+        ":one_copy_static",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -894,7 +927,10 @@ cc_import(
     }),
     shared_library = ":libduckdb",
     visibility = ["//visibility:public"],
-    deps = [":headers"],
+    deps = [
+        ":headers",
+        ":one_copy_shared",
+    ],
 )
 
 # The command-line shell. The binary itself is //tools/shell:duckdb, a separate package

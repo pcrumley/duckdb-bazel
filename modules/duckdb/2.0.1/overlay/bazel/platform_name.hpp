@@ -82,6 +82,9 @@
 #elif defined(_DEBUG) || !defined(_ITERATOR_DEBUG_LEVEL) || _ITERATOR_DEBUG_LEVEL != 0
 // /MDd or /MTd: the containers have extra members.
 #define DUCKDB_BAZEL_REASON debug_runtime
+#elif defined(_CHAR_UNSIGNED) || !defined(_NATIVE_WCHAR_T_DEFINED)
+// /J, or /Zc:wchar_t-.
+#define DUCKDB_BAZEL_REASON basic_types
 #endif
 
 #elif defined(__APPLE__)
@@ -96,8 +99,15 @@
 #define DUCKDB_BAZEL_REASON not_apple_clang
 #elif !defined(_LIBCPP_VERSION)
 #define DUCKDB_BAZEL_REASON not_libcxx
-#elif !defined(_LIBCPP_ABI_VERSION) || _LIBCPP_ABI_VERSION != 1
+#elif !defined(_LIBCPP_ABI_VERSION) || _LIBCPP_ABI_VERSION != 1 || defined(_LIBCPP_ABI_BOUNDED_ITERATORS) ||          \
+    defined(_LIBCPP_ABI_BOUNDED_ITERATORS_IN_STRING) || defined(_LIBCPP_ABI_BOUNDED_ITERATORS_IN_VECTOR) ||            \
+    defined(_LIBCPP_ABI_BOUNDED_ITERATORS_IN_STD_ARRAY) || defined(_LIBCPP_ABI_BOUNDED_UNIQUE_PTR)
+// The second ABI of libc++, or iterators and pointers that carry their bounds.
 #define DUCKDB_BAZEL_REASON libcxx_abi
+#elif defined(__CHAR_UNSIGNED__) || __SIZEOF_WCHAR_T__ != 4 ||                                                         \
+    (defined(__aarch64__) ? __SIZEOF_LONG_DOUBLE__ != 8 : __SIZEOF_LONG_DOUBLE__ != 16)
+// -funsigned-char, -fshort-wchar or a long double of another size.
+#define DUCKDB_BAZEL_REASON basic_types
 #endif
 
 #elif defined(__linux__) && !defined(__ANDROID__)
@@ -116,6 +126,11 @@
 #define DUCKDB_BAZEL_REASON old_string_abi
 #elif defined(_GLIBCXX_DEBUG)
 #define DUCKDB_BAZEL_REASON libstdcxx_debug
+#elif (defined(__aarch64__) ? !defined(__CHAR_UNSIGNED__) : defined(__CHAR_UNSIGNED__)) || __SIZEOF_WCHAR_T__ != 4 ||    \
+    __SIZEOF_LONG_DOUBLE__ != 16
+// -fsigned-char or -funsigned-char against the platform's choice, -fshort-wchar, or a long
+// double of another size (-mlong-double-64).
+#define DUCKDB_BAZEL_REASON basic_types
 #endif
 
 #else

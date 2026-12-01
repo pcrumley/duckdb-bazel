@@ -107,6 +107,16 @@ jobs:
             exit 1
           fi
 
+      # A program that depends on @duckdb and on @duckdb//:duckdb_shared would hold DuckDB
+      # twice. The module gives the two a name in common so that it does not link.
+      - name: Check that a program cannot link DuckDB both statically and dynamically
+        run: |
+          if bazel build --dynamic_mode=off //:both_linkages 2> "$RUNNER_TEMP/both.log"; then
+            echo "::error::a program with DuckDB linked statically and dynamically was built"
+            exit 1
+          fi
+          grep -m1 duckdb_is_linked_twice "$RUNNER_TEMP/both.log"
+
       - name: Test with no optional extensions, no jemalloc, static link
         run: >
           bazel test //... --keep_going

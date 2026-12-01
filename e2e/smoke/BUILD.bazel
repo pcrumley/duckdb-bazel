@@ -64,6 +64,19 @@ cc_test(
     deps = ["@duckdb"],
 )
 
+# Must not link: it would hold DuckDB twice, statically and in the shared library, and the
+# module makes that a duplicate symbol. CI checks that building it fails.
+cc_test(
+    name = "both_linkages",
+    srcs = ["smoke_test.cc"],
+    copts = UTF8_COPTS,
+    tags = ["manual"],
+    deps = [
+        "@duckdb",
+        "@duckdb//:duckdb_shared",
+    ],
+)
+
 # Selects Bazel's clang-cl toolchain on Windows; see --config=clang-cl in .bazelrc.
 platform(
     name = "windows_clang_cl",

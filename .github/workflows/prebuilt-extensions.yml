@@ -105,6 +105,17 @@ jobs:
           fi
           grep "DuckDB publishes extensions under this name" "$RUNNER_TEMP/custom.log"
 
+      # Flags that change the layout of types cannot be seen by the preprocessor, which
+      # chooses the platform name. With the flag on they stop the build instead.
+      - name: Check that packed structures stop a build with prebuilt extensions allowed
+        run: |
+          packed=${{ runner.os == 'Windows' && '-Zp1' || '-fpack-struct' }}
+          if bazel build ${{ matrix.flags }} --@duckdb//:prebuilt_extensions=true "--copt=$packed" @duckdb//:build_checks 2> "$RUNNER_TEMP/packed.log"; then
+            echo "::error::a build with $packed and prebuilt extensions allowed was accepted"
+            exit 1
+          fi
+          grep -m1 "cannot be used with packed structures" "$RUNNER_TEMP/packed.log"
+
       # Loads them into the build with the flag, and checks that the one without refuses
       # the same files.
       - name: Load the extensions, and check that the default build refuses them

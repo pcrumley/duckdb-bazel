@@ -128,17 +128,20 @@ ones CI loads extensions into:
 
 and that has none of the following: a `DEBUG` define, a `STANDARD_VECTOR_SIZE` other than
 the default, one of DuckDB's own defines that change its classes (`DUCKDB_NO_THREADS` and
-the like), an address, thread or memory sanitizer, `-fno-rtti`, or libstdc++'s debug mode
-(`_GLIBCXX_DEBUG`). Any other build goes on refusing them, under a name that says why, such
-as `linux_amd64_libcxx`: `PRAGMA platform` shows it. The checks are in
-`bazel/platform_name.hpp`.
+the like), an address, thread or memory sanitizer, `-fno-rtti`, libstdc++'s debug mode
+(`_GLIBCXX_DEBUG`), or a flag that changes `char`, `wchar_t` or `long double`
+(`-funsigned-char`, `-fshort-wchar` and the like). Any other build goes on refusing them,
+under a name that says why, such as `linux_amd64_libcxx`: `PRAGMA platform` shows it. The
+checks are in `bazel/platform_name.hpp`.
 
-Being recognised is necessary, not sufficient. The check sees one source file of DuckDB, so
-it cannot see how your program is linked or what other files are compiled with. In
-particular, do not load extensions into a fully static Linux binary
-(`--features=fully_static_link`), and do not compile DuckDB with flags that change the
-layout of types, such as `-fshort-enums` or `-fpack-struct`. CI loads a few extensions on
-each platform it tests, which is a sample and no proof.
+Two flags that change the layout of types cannot be checked that way, `-fshort-enums` and
+packed structures (`-fpack-struct`, `/Zp`). With the flag on, they stop the build with an
+error.
+
+Being recognised is necessary, not sufficient. The checks see DuckDB's own source files, so
+they cannot see how your program is linked. In particular, do not load extensions into a
+fully static Linux binary (`--features=fully_static_link`): nothing here can detect that.
+CI loads a few extensions on each platform it tests, which is a sample and no proof.
 
 Note that DuckDB 2.0 then also installs and loads known extensions by itself when a query
 needs one, unless `autoinstall_known_extensions` and `autoload_known_extensions` are set to
@@ -162,10 +165,10 @@ On Linux, DuckDB uses its vendored jemalloc for its own allocations, as upstream
 do. It is prefixed (`duckdb_je_*`) and does not replace `malloc` for the rest of your
 process.
 
-Upstream does not support jemalloc with musl, the C library of Alpine Linux and of many
-static builds, and this build cannot tell which C library your toolchain uses. If yours
-uses musl, turn jemalloc off. You can also turn it off if you simply prefer the system
-allocator:
+Upstream enables jemalloc only on 64-bit Linux with glibc. With another C library, such as
+musl (Alpine Linux, and many static builds), or on a 32-bit platform, the build stops with
+an error that tells you to turn jemalloc off. You can also turn it off if you simply prefer
+the system allocator:
 
 ```
 build --@duckdb//:jemalloc=false
@@ -186,7 +189,9 @@ Nothing builds it unless you ask for it.
 ### Shared library
 
 By default DuckDB is linked statically into your binaries. To link it dynamically,
-depend on `@duckdb//:duckdb_shared` instead of `@duckdb`. A binary must not get both.
+depend on `@duckdb//:duckdb_shared` instead of `@duckdb`. A binary must not get both: it
+would hold DuckDB twice. One that does fails to link, with two definitions of a symbol
+whose name says so. (A `cc_test` in Bazel's default dynamic mode on Linux is not caught.)
 
 The library itself is `@duckdb//:libduckdb`: `libduckdb.so`, `libduckdb.dylib` or
 `duckdb.dll`, holding the core and the extensions your flags select.
