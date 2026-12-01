@@ -1,18 +1,18 @@
-# Symbols the shared library keeps to itself: the vendored mbedtls and fsst, which have
-# names another library in the same process may have too. Upstream hides them by
-# compiling those two with -fvisibility=hidden. Here that is done when linking, because
-# Bazel may link each cc_library as a shared object of its own and the core library
-# needs these symbols then. C++ names are in their mangled form, so that only the
-# symbols of these libraries match and not DuckDB's functions that take their types.
+# Symbols the shared library keeps to itself: the vendored mbedtls and fsst, as upstream's
+# does, which compiles those two with -fvisibility=hidden. Here that is done when
+# linking, because Bazel may link each cc_library as a shared object of its own and the
+# core library needs these symbols then. The names are the ones the build gives them, with
+# a duckdb_ prefix: see the two targets in BUILD.bazel. C++ names are in their mangled
+# form, so that only the symbols of these libraries match and not DuckDB's functions that
+# take their types, nor its namespace duckdb_mbedtls.
 {
   local:
-    mbedtls_*;
-    _Z[0-9]mbedtls_*;
-    _Z[0-9][0-9]mbedtls_*;
-    _ZN22MbedTLSCryptoHashState*;
-    _ZNK22MbedTLSCryptoHashState*;
-    _ZT[ISV]22MbedTLSCryptoHashState*;
-    _ZN7libfsst*;
-    _ZNK7libfsst*;
-    _ZT[ISV]N7libfsst*;
+    duckdb_mbedtls_*;
+    _Z[0-9][0-9]duckdb_mbedtls_*;
+    _ZN29duckdb_MbedTLSCryptoHashState*;
+    _ZNK29duckdb_MbedTLSCryptoHashState*;
+    _ZT[ISV]29duckdb_MbedTLSCryptoHashState*;
+    _ZN14duckdb_libfsst*;
+    _ZNK14duckdb_libfsst*;
+    _ZT[ISV]N14duckdb_libfsst*;
 };

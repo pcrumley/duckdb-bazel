@@ -147,6 +147,7 @@ def main() -> int:
 
     subprocess.run([sys.executable, str(ROOT / "tools" / "update_integrity.py")], check=True)
     print(f"added {new_dir.relative_to(ROOT)}; now build and test it from e2e/smoke")
+    print("if the vendored mbedtls changed, regenerate bazel/mbedtls_rename.h with tools/mbedtls_rename.py")
     return 0
 
 

@@ -249,7 +249,16 @@ cc_library(
     hdrs = glob(["third_party/jemalloc/include/**/*.h"]),
     copts = THIRD_PARTY_COPTS + ["-std=gnu99"],
     includes = ["third_party/jemalloc/include"],
-    local_defines = COMMON_DEFINES,
+    # jemalloc's names have the prefix duckdb_je_ in DuckDB's copy, but for these few,
+    # which are given it here: a program that links DuckDB statically may have a jemalloc
+    # of its own.
+    local_defines = COMMON_DEFINES + [
+        "batcher_init=duckdb_je_batcher_init",
+        "batcher_pop_end=duckdb_je_batcher_pop_end",
+        "batcher_push_end=duckdb_je_batcher_push_end",
+        "cache_bin_init_disabled=duckdb_je_cache_bin_init_disabled",
+        "tcache_bin_info_default_init=duckdb_je_tcache_bin_info_default_init",
+    ],
     deps = [":headers"],
 )
 
@@ -278,11 +287,13 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
+# fsst's own code is in the namespace libfsst, as it is in fsst itself, which a program
+# that links DuckDB statically may link too. Nothing outside this target names it.
 cc_library(
     name = "fsst",
     srcs = glob(["third_party/fsst/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
-    local_defines = COMMON_DEFINES,
+    local_defines = COMMON_DEFINES + ["libfsst=duckdb_libfsst"],
     deps = [":third_party_headers"],
 )
 
@@ -305,11 +316,16 @@ cc_library(
     deps = [":pg_query_headers"],
 )
 
+# DuckDB's copy of mbedtls keeps mbedtls's names. bazel/mbedtls_rename.h gives each a
+# duckdb_ prefix, so that a program can link DuckDB statically next to another mbedtls:
+# with two definitions of a function the linker may pick either, and DuckDB encrypts
+# databases with these. mbedtls includes the file named here from its build_info.h, which
+# every one of its files includes first. Only this target includes mbedtls's headers.
 cc_library(
     name = "mbedtls",
-    srcs = glob(["third_party/mbedtls/**/*.cpp"]),
+    srcs = glob(["third_party/mbedtls/**/*.cpp"]) + ["bazel/mbedtls_rename.h"],
     copts = DUCKDB_COPTS,
-    local_defines = COMMON_DEFINES,
+    local_defines = COMMON_DEFINES + ['MBEDTLS_USER_CONFIG_FILE=\\"bazel/mbedtls_rename.h\\"'],
     deps = [":third_party_headers"],
 )
 

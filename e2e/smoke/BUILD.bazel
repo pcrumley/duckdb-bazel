@@ -57,6 +57,13 @@ cc_test(
     deps = ["@duckdb//:duckdb_shared"],
 )
 
+# Links DuckDB next to functions with mbedtls's names: see the source file.
+cc_test(
+    name = "mbedtls_clash_test",
+    srcs = ["mbedtls_clash_test.cc"],
+    deps = ["@duckdb"],
+)
+
 # Selects Bazel's clang-cl toolchain on Windows; see --config=clang-cl in .bazelrc.
 platform(
     name = "windows_clang_cl",
