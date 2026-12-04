@@ -176,6 +176,17 @@ jobs:
           # The smoke job for this platform saves the same two caches.
           cache-save: false
 
+      # Before the cache steps, whose keys hash this workspace.
+      - name: Select the module version
+        if: matrix.version != ''
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          test -d "../../modules/duckdb/$VERSION"
+          sed -i.bak "s/\(name = \"duckdb\", version = \)\"[^\"]*\"/\1\"$VERSION\"/" MODULE.bazel
+          rm MODULE.bazel.bak
+          grep '"duckdb"' MODULE.bazel
+
       # A cache of its own: the optimised objects are different from the smoke job's.
       - name: Restore disk cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -186,15 +197,6 @@ jobs:
 
       - name: Mark start of build
         run: touch "$RUNNER_TEMP/build-start"
-
-      - name: Select the module version
-        if: matrix.version != ''
-        env:
-          VERSION: ${{ matrix.version }}
-        run: |
-          test -d "../../modules/duckdb/$VERSION"
-          sed -i.bak "s/\(name = \"duckdb\", version = \)\"[^\"]*\"/\1\"$VERSION\"/" MODULE.bazel
-          grep '"duckdb"' MODULE.bazel
 
       # On Windows the suite is built with clang-cl, the compiler upstream builds and
       # tests its Windows releases with, and once more with MSVC. One test is left out

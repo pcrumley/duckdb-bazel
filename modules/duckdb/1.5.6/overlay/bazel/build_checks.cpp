@@ -18,7 +18,9 @@
 // --@duckdb//:prebuilt_extensions=true. The extensions DuckDB publishes are compiled with
 // the platform's usual layout of types. What the preprocessor can see of that is checked
 // in platform_name.hpp; this is the rest.
-#if defined(DUCKDB_BAZEL_PREBUILT_EXTENSIONS)
+// Only on 64-bit platforms: DuckDB publishes extensions for no other, and a build for one
+// reports a name of its own in any case.
+#if defined(DUCKDB_BAZEL_PREBUILT_EXTENSIONS) && UINTPTR_MAX == 0xFFFFFFFFFFFFFFFFu
 namespace duckdb_bazel_build_checks {
 
 enum SmallEnum { ZERO, ONE };

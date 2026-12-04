@@ -5,10 +5,10 @@
 //
 // DuckDB's own name is reported only by a build with --@duckdb//:prebuilt_extensions=true
 // that this file recognises as one of the configurations listed in "Recognised builds"
-// below. Every other build reports <os>_<architecture>_<reason>: the reason is "bazel"
-// without the flag, and otherwise the first check that failed. Recognition is necessary and
-// not sufficient: what no single source file can see is not checked, such as how the
-// program is linked and the flags other files are compiled with.
+// below. Every other build reports <os>_<architecture>_<reason>: the reason is the first
+// check that failed, or "bazel" if none did and the flag is not set. Recognition is
+// necessary and not sufficient: what no single source file can see is not checked, such as
+// how the program is linked and the flags other files are compiled with.
 //
 // --@duckdb//:custom_platform sets the name instead (DUCKDB_BAZEL_CUSTOM_PLATFORM); the
 // build refuses names DuckDB publishes extensions under. Include this before any of
@@ -112,7 +112,7 @@
 
 #elif defined(__linux__) && !defined(__ANDROID__)
 
-#if !(defined(__x86_64__) && !defined(__ILP32__)) && !defined(__aarch64__)
+#if !(defined(__x86_64__) || defined(__aarch64__)) || defined(__ILP32__)
 #define DUCKDB_BAZEL_REASON arch
 #elif !defined(__GLIBC__)
 // musl has extensions of its own, which nothing here tests.

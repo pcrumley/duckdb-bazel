@@ -39,8 +39,8 @@ def _custom_platform_impl(ctx):
         fail(flag + ": use letters, digits and underscores only.")
     if len(name) > _MAX_LENGTH:
         fail("%s: longer than %d characters, which no extension can record." % (flag, _MAX_LENGTH))
-    if name in ["linux", "unix"]:
-        fail(flag + ": compilers define this word as a macro.")
+    if name.startswith("_") or name in ["linux", "unix", "i386", "NDEBUG"]:
+        fail(flag + ": compilers define this word as a macro, or may.")
 
     return [CcInfo(
         compilation_context = cc_common.create_compilation_context(

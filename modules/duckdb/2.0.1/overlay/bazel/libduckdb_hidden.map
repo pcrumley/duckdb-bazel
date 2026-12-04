@@ -15,4 +15,6 @@
     _ZN14duckdb_libfsst*;
     _ZNK14duckdb_libfsst*;
     _ZT[ISV]N14duckdb_libfsst*;
+    # The library's own copy of the name in one_copy.c, which the program has another of.
+    duckdb_is_linked_twice__*;
 };

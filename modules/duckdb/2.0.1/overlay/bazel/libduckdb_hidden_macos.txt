@@ -14,3 +14,5 @@ __ZT[ISV]29duckdb_MbedTLSCryptoHashState*
 __ZN14duckdb_libfsst*
 __ZNK14duckdb_libfsst*
 __ZT[ISV]N14duckdb_libfsst*
+# The library's own copy of the name in one_copy.c, which the program has another of.
+_duckdb_is_linked_twice__*

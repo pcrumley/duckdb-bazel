@@ -2,8 +2,9 @@ module(
     name = "duckdb",
     version = "1.5.6",
     # DuckDB's major version. A program can link one DuckDB, and 2.0 is not a drop-in
-    # replacement for 1.x, so Bazel reports modules that ask for both rather than quietly
-    # give them all the newer one.
+    # replacement for 1.x. Bazel 7 reports modules that ask for both as an error; Bazel 8
+    # and newer give them all the newer one, with a warning if the root module asked for
+    # the older.
     compatibility_level = 1,
     # Registry overlays need Bazel 7.2.1 or newer.
     bazel_compatibility = [">=7.2.1"],
