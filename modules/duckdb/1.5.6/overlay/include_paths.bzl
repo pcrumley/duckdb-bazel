@@ -1,4 +1,4 @@
-"""cc_library with `includes` that reach the compiler as -I on every Bazel version.
+"""A cc_library with `includes` that reach the compiler as -I on every Bazel version.
 
 Bazel 7 and 8 pass a cc_library's `includes` as -isystem, and Bazel 9 as -I. Apple's clang
 searches /usr/local/include before the -isystem directories, so on a Mac with, say,
@@ -7,7 +7,7 @@ a program could get another DuckDB's duckdb.hpp. With -I the directories named h
 first everywhere, as they do in upstream's CMake build.
 """
 
-load("@rules_cc//cc:cc_library.bzl", _cc_library = "cc_library")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
@@ -32,7 +32,7 @@ _include_paths = rule(
     provides = [CcInfo],
 )
 
-def cc_library(name, includes = [], deps = [], **kwargs):
+def duckdb_cc_library(name, includes = [], deps = [], **kwargs):
     """rules_cc's cc_library, except for how `includes` reaches the compiler: see above."""
     if includes:
         _include_paths(
@@ -41,4 +41,4 @@ def cc_library(name, includes = [], deps = [], **kwargs):
             visibility = ["//visibility:private"],
         )
         deps = deps + [":" + name + "_include_paths"]
-    _cc_library(name = name, deps = deps, **kwargs)
+    cc_library(name = name, deps = deps, **kwargs)

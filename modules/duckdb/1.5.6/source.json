@@ -3,7 +3,7 @@
     "integrity": "sha256-H63L6eaeFHD5CTtrzeCNr0d9cpxEnlmoB/RcNGYiCZs=",
     "strip_prefix": "duckdb-1.5.6",
     "overlay": {
-        "BUILD.bazel": "sha256-gUYtO2z0+4jrUiJAMuq9G2vEImp+Auxt2fQNWAmVDJg=",
+        "BUILD.bazel": "sha256-B4q+V5CVi9osDhpcjgN9PMyy3xrRRVbeMSkE3MXqfRk=",
         "MODULE.bazel": "sha256-MtBE4QNZo17VLYvtKEnqI1ocToQHMy6/fD4JZNMid8c=",
         "bazel/append_extension_metadata.cpp": "sha256-cNSHAxYgjzwWPOYb5oVBenOPC/CBuWUV5lyGM7jtc1w=",
         "bazel/build_checks.cpp": "sha256-rBaHU6iygkcWZStv+k/PM/GyojiF0Nil5P9zW5SDql4=",
@@ -19,7 +19,7 @@
         "bazel/unittest_main.cpp": "sha256-u2sMI1l3hdVIotsWjoicdYkbYSI2OtFAViEYViqPRdQ=",
         "generated/generated_extension_headers.hpp": "sha256-BahBFwHYASXKPG4jtOh7814BWzBabN/UvNOx1vpvvPc=",
         "generated/generated_extension_loader.cpp": "sha256-N10FrK43UVjH36bZIzfblhpMKk0Xe7Qi1wIZAkai2ng=",
-        "include_paths.bzl": "sha256-5HdBz3291Uq0d4DudGCGEeqy+uN0Q4JdyIPA8QL7cIA=",
+        "include_paths.bzl": "sha256-3Vvw9xjop73fRPzCwRMsTPOvf07+/BbZec4pJr58RcY=",
         "loadable_extension.bzl": "sha256-z3IlEVyzoT7V2FkmntciHAT6bA6dCamMqaQ9SD1F5fU=",
         "platform_name.bzl": "sha256-ByCvDvv9iadwJgiPMmE0nZjz+GzX79AqvPaP100gsEs=",
         "tools/shell/BUILD.bazel": "sha256-W+R7d6lkBlnDcAlotadamheXhMrBN/eQhuOc0PXOhEA=",
