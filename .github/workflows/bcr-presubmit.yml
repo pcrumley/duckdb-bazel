@@ -57,11 +57,12 @@ jobs:
           bazel test //... --test_output=errors
           bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb
 
-  # The registry's oldest Linux platform: GCC 10 and glibc 2.31.
+  # The registry's oldest Linux platform, GCC 10 and glibc 2.31, in the image its own
+  # presubmit uses.
   debian11:
     name: ${{ inputs.version || '2.0.1' }}, Bazel ${{ matrix.bazel }} (debian11)
     runs-on: ubuntu-24.04
-    container: debian:11
+    container: gcr.io/bazel-public/debian11-java17
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -73,11 +74,6 @@ jobs:
     env:
       USE_BAZEL_VERSION: ${{ matrix.bazel }}
     steps:
-      - name: Install a compiler, Python and git
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends build-essential python3 git ca-certificates
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2

@@ -290,6 +290,7 @@ modules/duckdb/
       BUILD.bazel            the build itself
       unity.bzl              macro that compiles a source directory as one unit
       platform_name.bzl      checks the name given to --@duckdb//:custom_platform
+      include_paths.bzl      cc_library that passes its include paths as -I on every Bazel
       bazel/                 sources the build adds: the platform name, the build checks,
                              the mbedtls rename, the entry point of upstream's test runner
       bazel/test_module/     module the BCR presubmit tests DuckDB with
