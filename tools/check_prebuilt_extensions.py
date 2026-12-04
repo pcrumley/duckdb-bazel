@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Load DuckDB's prebuilt extensions into a DuckDB shell built here.
 
-    tools/check_prebuilt_extensions.py <path to the duckdb shell>
+    tools/check_prebuilt_extensions.py <duckdb shell> [--refusing <duckdb shell>]
 
 Installs a few extensions from DuckDB's servers, loads each and runs a query with it. They
 are compiled by others, with other flags, against DuckDB's internal C++ interface, so this
 fails if our build is not binary compatible with theirs.
+
+With --refusing, also checks that the shell named there, built without
+--@duckdb//:prebuilt_extensions=true, refuses each of those extensions: it must not install
+it, and must not load the downloaded file, not even when told to allow unsigned extensions.
 
 A download that fails, after retries, is a warning and the extension is skipped: that
 says nothing about compatibility. Anything else that goes wrong is a failure, and so is
@@ -62,9 +66,9 @@ class Shell:
         # Where DuckDB keeps the extensions it installs.
         self.home = home
 
-    def run(self, sql: str) -> subprocess.CompletedProcess:
+    def run(self, sql: str, *options: str) -> subprocess.CompletedProcess:
         result = subprocess.run(
-            [str(self.path), "-no-init", "-bail", "-csv", "-noheader", "-c", sql],
+            [str(self.path), "-no-init", "-bail", "-csv", "-noheader", *options, "-c", sql],
             env=os.environ | {"HOME": str(self.home), "USERPROFILE": str(self.home)},
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -100,7 +104,31 @@ def install(shell: Shell, name: str, repository: str) -> tuple[str, str]:
     return "skipped", describe(result)
 
 
-def check(shell: Shell, name: str, repository: str, query: str, expected: str) -> str:
+def check_refused(refusing: Shell, name: str, repository: str, file: pathlib.Path) -> bool:
+    """Whether a build that is to refuse prebuilt extensions refuses this one."""
+    path = str(file).replace("'", "''")
+    attempts = [
+        ("INSTALL", refusing.run(f"INSTALL {name} FROM {repository};")),
+        ("LOAD of the file", refusing.run(f"LOAD '{path}';")),
+        ("LOAD of the file, unsigned extensions allowed", refusing.run(f"LOAD '{path}';", "-unsigned")),
+    ]
+    refused = True
+    for what, result in attempts:
+        # DuckDB's own error, not a crash, and for the reason meant: the platform name is
+        # in the URL it fails to download and in its complaint about the file.
+        if result.returncode != 1 or "_bazel" not in result.stderr:
+            print(f"::error::{name}: {what} was not refused by the default build")
+            print(describe(result))
+            refused = False
+    if list(refusing.home.rglob(f"{name}.duckdb_extension")):
+        print(f"::error::{name}: the default build installed it")
+        refused = False
+    if refused:
+        print(f"{name} ({repository}): refused by the default build")
+    return refused
+
+
+def check(shell: Shell, refusing: Shell | None, name: str, repository: str, query: str, expected: str) -> str:
     status, output = install(shell, name, repository)
     if status == "skipped":
         print(f"::warning::{name}: could not be downloaded, not tested")
@@ -122,6 +150,9 @@ def check(shell: Shell, name: str, repository: str, query: str, expected: str) -
         print(f"::error::{name}: not found in {shell.home} after INSTALL")
         return "failed"
 
+    if refusing and not check_refused(refusing, name, repository, file):
+        return "failed"
+
     result = shell.run(f"LOAD {name}; {query}")
     # Statements before the last one, CREATE SECRET say, may print a line too.
     answer = (result.stdout.splitlines() or [""])[-1]
@@ -136,17 +167,34 @@ def check(shell: Shell, name: str, repository: str, query: str, expected: str) -
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("shell", type=pathlib.Path, help="the duckdb shell to test")
+    parser.add_argument("--refusing", type=pathlib.Path, help="a duckdb shell that must refuse the extensions")
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
-        shell = Shell(args.shell.resolve(), pathlib.Path(directory).resolve())
+        home = pathlib.Path(directory).resolve()
+        (home / "allowed").mkdir()
+        (home / "refusing").mkdir()
+        shell = Shell(args.shell.resolve(), home / "allowed")
+        refusing = None
+        if args.refusing:
+            refusing = Shell(args.refusing.resolve(), home / "refusing")
+            platform = refusing.run("PRAGMA platform;")
+            if platform.returncode != 0 or not platform.stdout.strip().endswith("_bazel"):
+                print(f"::error::the default build does not report a platform name of its own\n{describe(platform)}")
+                return 1
+            print(f"Default build: {platform.stdout.strip()}", flush=True)
         version = shell.run("SELECT library_version FROM pragma_version();")
         platform = shell.run("PRAGMA platform;")
         if version.returncode != 0 or platform.returncode != 0:
             print(f"::error::the shell does not run\n{describe(version)}\n{describe(platform)}")
             return 1
         print(f"DuckDB {version.stdout.strip()}, {platform.stdout.strip()}", flush=True)
-        results = [check(shell, *extension) for extension in EXTENSIONS]
+        # A build the module does not recognise keeps a name of its own with the flag on
+        # too, and every download would then fail and pass for a skipped test.
+        if refusing and platform.stdout.strip() + "_bazel" != refusing.run("PRAGMA platform;").stdout.strip():
+            print("::error::the build with prebuilt extensions allowed does not report DuckDB's platform name")
+            return 1
+        results = [check(shell, refusing, *extension) for extension in EXTENSIONS]
 
     if "failed" in results:
         return 1

@@ -3,7 +3,8 @@
 Mirrors upstream's CMake build: the core library in src/, the vendored libraries in
 third_party/ that it always links, and the in-tree extensions selected by flags.
 
-NDEBUG and the C++ standard are left to the consumer's toolchain and compilation mode.
+The C++ standard is left to the consumer's toolchain. Assertions follow the compilation
+mode: see COMMON_DEFINES.
 Upstream's release build is the equivalent of `-c opt`, and as there DuckDB is then
 compiled with -O3 rather than the toolchain's usual -O2.
 """
@@ -11,10 +12,11 @@ compiled with -O3 rather than the toolchain's usual -O2.
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load(":include_paths.bzl", "duckdb_cc_library")
 load(":loadable_extension.bzl", "loadable_test_extension")
+load(":platform_name.bzl", "custom_platform_define")
 load(":unity.bzl", "unity_cc_library")
 
 package(default_visibility = ["//visibility:private"])
@@ -45,7 +47,8 @@ config_setting(
 # with this build: if they are not, loading one is undefined behaviour. So they are refused
 # unless this is set, by reporting a platform name that none of them has:
 #   --@duckdb//:prebuilt_extensions=true
-# Builds known to be incompatible refuse them even so: see bazel/platform_name.hpp.
+# Even so, only a build that bazel/platform_name.hpp recognises as one of the
+# configurations it lists reports DuckDB's own name. Any other goes on refusing them.
 bool_flag(
     name = "prebuilt_extensions",
     build_setting_default = False,
@@ -57,20 +60,21 @@ config_setting(
     flag_values = {":prebuilt_extensions": "true"},
 )
 
-# Replaces the platform name DuckDB reports, whatever the flag above says. DuckDB only
-# installs and loads extensions built for the platform it reports. The same as
-# DUCKDB_EXPLICIT_PLATFORM in upstream's CMake build:
+# Replaces the platform name DuckDB reports, whatever the flag above says, for example to
+# tell apart extensions of your own. DuckDB only installs and loads extensions built for
+# the platform it reports. Like DUCKDB_EXPLICIT_PLATFORM in upstream's CMake build, except
+# that the names DuckDB publishes extensions under are refused: see platform_name.bzl.
 #   --@duckdb//:custom_platform=my_platform
 string_flag(
     name = "custom_platform",
     build_setting_default = "",
-    make_variable = "DUCKDB_CUSTOM_PLATFORM",
     visibility = ["//visibility:public"],
 )
 
-config_setting(
-    name = "default_platform",
-    flag_values = {":custom_platform": ""},
+custom_platform_define(
+    name = "custom_platform_define",
+    flag = ":custom_platform",
+    visibility = ["//visibility:private"],
 )
 
 # In-tree extensions that can be linked into the library, and whether they are by default
@@ -109,11 +113,24 @@ DUCKDB_VERSION = "v1.5.6"
 # Short commit id of the release tag, as reported by `PRAGMA version`.
 DUCKDB_SOURCE_ID = "069cc9f9b5"
 
-COMMON_DEFINES = ["DUCKDB_BUILD_LIBRARY"]
+COMMON_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + select({
+    # Without NDEBUG, as in Bazel's default compilation mode, DuckDB's internal assertions
+    # are the C library's assert, and a failed one aborts the process of whoever links
+    # DuckDB. DUCKDB_FORCE_ASSERT makes them throw DuckDB's InternalException instead. So
+    # the build picks one by compilation mode rather than rely on what the toolchain
+    # defines: NDEBUG for -c opt, which toolchains usually define there anyway, and
+    # DUCKDB_FORCE_ASSERT otherwise.
+    ":opt": ["NDEBUG"],
+    "//conditions:default": ["DUCKDB_FORCE_ASSERT"],
+})
 
 # What upstream's CMake build passes to MSVC. Selected by operating system, so it assumes
 # the Windows toolchain takes MSVC-style flags (MSVC or clang-cl).
 MSVC_COPTS = [
+    # CMake defines these two for every MSVC build. DuckDB tests WIN32 where it leaves
+    # temporary files untruncated on Windows, and so does the tpch data generator.
+    "/DWIN32",
+    "/D_WINDOWS",
     "/bigobj",
     "/utf-8",
     "/D_CRT_SECURE_NO_WARNINGS",
@@ -181,7 +198,7 @@ THIRD_PARTY_INCLUDES = [
 ]
 
 # The public API: only src/include is visible to consumers.
-cc_library(
+duckdb_cc_library(
     name = "headers",
     hdrs = glob([
         "src/include/**/*.h",
@@ -195,7 +212,7 @@ cc_library(
 # define instead. DuckDB's own sources see neither: as in upstream's build, they are
 # compiled with DUCKDB_BUILD_LIBRARY, which exports the API, and the same objects serve
 # the static library and the DLL.
-cc_library(
+duckdb_cc_library(
     name = "static_build",
     defines = select({
         "@platforms//os:windows": ["DUCKDB_STATIC_BUILD"],
@@ -205,7 +222,7 @@ cc_library(
 
 # Headers of every vendored library, with upstream's include paths. Internal: the public
 # target depends on it through implementation_deps so the paths do not reach consumers.
-cc_library(
+duckdb_cc_library(
     name = "third_party_headers",
     hdrs = glob(
         [
@@ -226,17 +243,26 @@ cc_library(
     deps = [":headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "jemalloc_lib",
     srcs = glob(["third_party/jemalloc/src/*.c"]),
     hdrs = glob(["third_party/jemalloc/include/**/*.h"]),
     copts = THIRD_PARTY_COPTS + ["-std=gnu99"],
     includes = ["third_party/jemalloc/include"],
-    local_defines = COMMON_DEFINES,
+    # jemalloc's names have the prefix duckdb_je_ in DuckDB's copy, but for these few,
+    # which are given it here: a program that links DuckDB statically may have a jemalloc
+    # of its own.
+    local_defines = COMMON_DEFINES + [
+        "batcher_init=duckdb_je_batcher_init",
+        "batcher_pop_end=duckdb_je_batcher_pop_end",
+        "batcher_push_end=duckdb_je_batcher_push_end",
+        "cache_bin_init_disabled=duckdb_je_cache_bin_init_disabled",
+        "tcache_bin_info_default_init=duckdb_je_tcache_bin_info_default_init",
+    ],
     deps = [":headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "pg_query_headers",
     includes = [
         "third_party/libpg_query",
@@ -245,7 +271,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "fastpforlib",
     srcs = glob(["third_party/fastpforlib/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -253,7 +279,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "fmt",
     srcs = glob(["third_party/fmt/**/*.cc"]),
     copts = THIRD_PARTY_COPTS,
@@ -261,15 +287,17 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+# fsst's own code is in the namespace libfsst, as it is in fsst itself, which a program
+# that links DuckDB statically may link too. Nothing outside this target names it.
+duckdb_cc_library(
     name = "fsst",
     srcs = glob(["third_party/fsst/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
-    local_defines = COMMON_DEFINES,
+    local_defines = COMMON_DEFINES + ["libfsst=duckdb_libfsst"],
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "hyperloglog",
     srcs = glob(["third_party/hyperloglog/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -277,7 +305,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "pg_query",
     srcs = glob(
         ["third_party/libpg_query/**/*.cpp"],
@@ -288,15 +316,20 @@ cc_library(
     deps = [":pg_query_headers"],
 )
 
-cc_library(
+# DuckDB's copy of mbedtls keeps mbedtls's names. bazel/mbedtls_rename.h gives each a
+# duckdb_ prefix, so that a program can link DuckDB statically next to another mbedtls:
+# with two definitions of a function the linker may pick either, and DuckDB encrypts
+# databases with these. mbedtls includes the file named here from its build_info.h, which
+# every one of its files includes first. Only this target includes mbedtls's headers.
+duckdb_cc_library(
     name = "mbedtls",
-    srcs = glob(["third_party/mbedtls/**/*.cpp"]),
+    srcs = glob(["third_party/mbedtls/**/*.cpp"]) + ["bazel/mbedtls_rename.h"],
     copts = DUCKDB_COPTS,
-    local_defines = COMMON_DEFINES,
+    local_defines = COMMON_DEFINES + ['MBEDTLS_USER_CONFIG_FILE=\\"bazel/mbedtls_rename.h\\"'],
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "miniz",
     srcs = glob(["third_party/miniz/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -304,7 +337,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "re2",
     srcs = glob(["third_party/re2/**/*.cc"]),
     copts = THIRD_PARTY_COPTS,
@@ -321,7 +354,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "skiplist",
     srcs = glob(["third_party/skiplist/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -329,7 +362,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "utf8proc",
     srcs = glob(
         ["third_party/utf8proc/**/*.cpp"],
@@ -340,7 +373,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "yyjson",
     srcs = glob(["third_party/yyjson/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -348,7 +381,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "zstd",
     srcs = glob(["third_party/zstd/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -357,7 +390,7 @@ cc_library(
 )
 
 # Vendored libraries used only by the parquet extension.
-cc_library(
+duckdb_cc_library(
     name = "parquet_third_party_headers",
     includes = [
         "third_party/brotli/include",
@@ -371,7 +404,7 @@ cc_library(
     deps = [":third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "brotli",
     srcs = glob(["third_party/brotli/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -379,7 +412,7 @@ cc_library(
     deps = [":parquet_third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "lz4",
     srcs = glob(["third_party/lz4/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -387,7 +420,7 @@ cc_library(
     deps = [":parquet_third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "parquet_format",
     srcs = glob(["third_party/parquet/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -395,7 +428,7 @@ cc_library(
     deps = [":parquet_third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "snappy",
     srcs = glob(
         ["third_party/snappy/**/*.cc"],
@@ -406,7 +439,7 @@ cc_library(
     deps = [":parquet_third_party_headers"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "thrift",
     srcs = glob(["third_party/thrift/**/*.cpp"]),
     copts = THIRD_PARTY_COPTS,
@@ -419,7 +452,7 @@ cc_library(
 # (core_functions uses skiplist, for one). Without the dependency, a linker that
 # resolves archives in command-line order can meet a library before the extension that
 # needs it and drop the members it wants.
-cc_library(
+duckdb_cc_library(
     name = "vendored_libs",
     deps = [
         ":fastpforlib",
@@ -480,7 +513,7 @@ unity_cc_library(
 # Not a unity build. Vendored ICU only compiles as one in the file order of upstream's
 # CMake lists (putil.cpp, for one, defines macros that break files included after it),
 # and a glob does not have that order.
-cc_library(
+duckdb_cc_library(
     name = "icu_extension",
     srcs = glob(["extension/icu/**/*.cpp"]),
     hdrs = glob([
@@ -540,7 +573,7 @@ unity_cc_library(
     ],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "tpcds_extension",
     srcs = glob(["extension/tpcds/**/*.cpp"]),
     hdrs = glob([
@@ -565,7 +598,7 @@ cc_library(
     ],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "tpch_extension",
     srcs = glob(["extension/tpch/**/*.cpp"]),
     hdrs = glob([
@@ -592,7 +625,7 @@ cc_library(
 # For each optional extension: its library and the define that tells the loader about
 # it, or nothing when its flag is off.
 [
-    cc_library(
+    duckdb_cc_library(
         name = ext + "_if_enabled",
         defines = select({
             ":%s_enabled" % ext: ["DUCKDB_EXTENSION_%s_LINKED=1" % ext.upper()],
@@ -609,7 +642,7 @@ cc_library(
 # Registers the linked extensions with the core library. Upstream's CMake generates the
 # two files in generated/ at configure time; here they are fixed files that switch on
 # the DUCKDB_EXTENSION_<NAME>_LINKED defines.
-cc_library(
+duckdb_cc_library(
     name = "extension_loader",
     srcs = ["generated/generated_extension_loader.cpp"],
     hdrs = ["generated/generated_extension_headers.hpp"],
@@ -640,7 +673,7 @@ CORE_DEFINES = COMMON_DEFINES + [
     "DUCKDB_MAIN_LIBRARY",
 ]
 
-cc_library(
+duckdb_cc_library(
     name = "allocator",
     srcs = ALLOCATOR_SRCS,
     # allocator_jemalloc.cpp uses StringUtil without including its header. Upstream never
@@ -668,31 +701,58 @@ cc_library(
 # the allocator, so that setting custom_platform recompiles this and nothing else.
 VERSION_SRCS = ["src/function/table/version/pragma_version.cpp"]
 
-# Defines the platform name of builds that are to refuse DuckDB's prebuilt extensions.
-cc_library(
-    name = "platform_name",
-    hdrs = ["bazel/platform_name.hpp"],
-    defines = select({
-        ":default_platform": [],
-        "//conditions:default": ["DUCKDB_CUSTOM_PLATFORM=$(DUCKDB_CUSTOM_PLATFORM)"],
+# Chooses the platform name: DuckDB's own, or one that refuses its prebuilt extensions.
+# Compile-time checks of what the build cannot see when it chooses what to compile: see
+# the file.
+duckdb_cc_library(
+    name = "build_checks",
+    srcs = ["bazel/build_checks.cpp"],
+    local_defines = select({
+        ":jemalloc_enabled": ["DUCKDB_BAZEL_JEMALLOC"],
+        "//conditions:default": [],
     }) + select({
         ":prebuilt_extensions_enabled": ["DUCKDB_BAZEL_PREBUILT_EXTENSIONS"],
         "//conditions:default": [],
     }),
-    # For the make variable above.
-    toolchains = [":custom_platform"],
     visibility = ["//visibility:private"],
+)
+
+# A program must not hold DuckDB twice, linked statically (:duckdb) and in the shared
+# library (:duckdb_shared). Each of the two brings one of these, which define the same
+# name, so that a program with both does not link.
+[
+    duckdb_cc_library(
+        name = "one_copy_" + linkage,
+        srcs = ["bazel/one_copy.c"],
+        visibility = ["//visibility:private"],
+        alwayslink = True,
+    )
+    for linkage in [
+        "static",
+        "shared",
+    ]
+]
+
+duckdb_cc_library(
+    name = "platform_name",
+    hdrs = ["bazel/platform_name.hpp"],
+    defines = select({
+        ":prebuilt_extensions_enabled": ["DUCKDB_BAZEL_PREBUILT_EXTENSIONS"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:private"],
+    deps = [":custom_platform_define"],
 )
 
 # Included by bazel/pragma_version.cpp. Not in :version_info itself, as that would make it
 # an input to every compile action of the core library.
-cc_library(
+duckdb_cc_library(
     name = "version_source",
     textual_hdrs = VERSION_SRCS,
     visibility = ["//visibility:private"],
 )
 
-cc_library(
+duckdb_cc_library(
     name = "version_info",
     srcs = ["bazel/pragma_version.cpp"],
     copts = DUCKDB_COPTS,
@@ -727,6 +787,7 @@ unity_cc_library(
     copts = DUCKDB_COPTS,
     implementation_deps = [
         ":allocator",
+        ":build_checks",
         ":fastpforlib",
         ":fmt",
         ":fsst",
@@ -771,12 +832,13 @@ unity_cc_library(
 )
 
 # The public target: the core library plus the extensions selected by the flags.
-cc_library(
+duckdb_cc_library(
     name = "duckdb",
     # Private, so that consumers see only the public headers.
     implementation_deps = [
         ":core",
         ":extension_loader",
+        ":one_copy_static",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -796,10 +858,22 @@ cc_shared_library(
         "@platforms//os:windows": "duckdb.dll",
         "//conditions:default": "libduckdb.so",
     }),
-    user_link_flags = select({
-        "@platforms//os:macos": ["-Wl,-install_name,@rpath/libduckdb.dylib"],
+    # The lists of symbols not to export. A DLL exports only what DuckDB marks.
+    additional_linker_inputs = select({
+        "@platforms//os:macos": ["bazel/libduckdb_hidden_macos.txt"],
         "@platforms//os:windows": [],
-        "//conditions:default": ["-Wl,-soname,libduckdb.so"],
+        "//conditions:default": ["bazel/libduckdb_hidden.map"],
+    }),
+    user_link_flags = select({
+        "@platforms//os:macos": [
+            "-Wl,-install_name,@rpath/libduckdb.dylib",
+            "-Wl,-unexported_symbols_list,$(location bazel/libduckdb_hidden_macos.txt)",
+        ],
+        "@platforms//os:windows": [],
+        "//conditions:default": [
+            "-Wl,-soname,libduckdb.so",
+            "-Wl,--version-script=$(location bazel/libduckdb_hidden.map)",
+        ],
     }),
     visibility = ["//visibility:public"],
     deps = [":duckdb"],
@@ -822,14 +896,17 @@ cc_import(
     }),
     shared_library = ":libduckdb",
     visibility = ["//visibility:public"],
-    deps = [":headers"],
+    deps = [
+        ":headers",
+        ":one_copy_shared",
+    ],
 )
 
 # The command-line shell. The binary itself is //tools/shell:duckdb, a separate package
 # so that the executable is called `duckdb`, as upstream's is:
 #   bazel run @duckdb//tools/shell:duckdb
 # Its sources are compiled here, next to the targets and flags they need.
-cc_library(
+duckdb_cc_library(
     name = "shell",
     srcs = ["//tools/shell:srcs"],
     hdrs = ["//tools/shell:hdrs"],
@@ -889,7 +966,7 @@ TEST_DEPS = [
     for ext in OPTIONAL_EXTENSIONS
 ]
 
-cc_library(
+duckdb_cc_library(
     name = "test_headers",
     testonly = True,
     hdrs = glob([
@@ -952,7 +1029,7 @@ cc_binary(
     ]
 ]
 
-cc_library(
+duckdb_cc_library(
     name = "unittest_tests",
     testonly = True,
     srcs = glob(
@@ -980,7 +1057,7 @@ cc_library(
     alwayslink = True,
 )
 
-cc_library(
+duckdb_cc_library(
     name = "unittest_runner",
     testonly = True,
     srcs = ["test/unittest.cpp"],

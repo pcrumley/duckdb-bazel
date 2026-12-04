@@ -22,6 +22,9 @@ test --test_output=errors
 # creates on Windows when asked to. It needs permission to create symbolic links
 # (administrator rights or Developer Mode).
 build:windows --enable_runfiles
+# The loadable extensions the suite's tests load are among them. Taken from the disk
+# cache, they are otherwise not written to disk on Windows, and the tests do not find them.
+build:windows --remote_download_outputs=all
 
 # Compile with clang-cl instead of MSVC on Windows: --config=clang-cl. It needs LLVM
 # installed, and BAZEL_LLVM set to its directory if Bazel does not find it. For an

@@ -1,2 +1,3 @@
 /.scratch/
 bazel-*
+__pycache__/

@@ -55,7 +55,9 @@ def main() -> int:
             # Nothing the build or the test module uses is one.
             if member.name and not member.issym() and not member.islnk():
                 members.append(member)
-        tar.extractall(args.directory, members=members, filter="data")
+        # Python older than 3.9.17, as on Debian 11, has no extraction filters.
+        safely = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+        tar.extractall(args.directory, members=members, **safely)
 
     shutil.copytree(version_dir / "overlay", args.directory, dirs_exist_ok=True)
     print(f"created {args.directory}; the test module is in bazel/test_module")

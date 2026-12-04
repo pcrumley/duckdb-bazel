@@ -33,10 +33,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The builds CI has a cache of: the test suite's optimised one, and on Windows
-        # the smoke test's too, as that is the one compiled with MSVC.
+        # The builds CI has a cache of: the test suite's optimised one, and the smoke
+        # test's in Bazel's default mode, where DuckDB's assertions are on, on Linux and
+        # on Windows, where that is the one compiled with MSVC.
         include:
           - {name: ubuntu-24.04, os: ubuntu-24.04, cache: unittest-Linux, flags: -c opt}
+          - {name: "ubuntu-24.04, default mode", os: ubuntu-24.04, cache: ubuntu-24.04, flags: ""}
           - {name: ubuntu-24.04-arm, os: ubuntu-24.04-arm, cache: unittest-Linux, flags: -c opt}
           - {name: macos-15, os: macos-15, cache: unittest-macOS, flags: -c opt}
           - {name: "windows-2025, clang-cl", os: windows-2025, cache: unittest-Windows, flags: -c opt --config=clang-cl}
@@ -94,12 +96,18 @@ jobs:
             cp -L "$(bazel info $flags bazel-bin)/external/duckdb+/tools/shell/duckdb$suffix" "$RUNNER_TEMP/$allowed/"
           done
 
-      # The platform name is what makes DuckDB refuse them.
-      - name: Check that they are refused by default
+      # A name DuckDB publishes extensions under must not be settable by hand.
+      - name: Check that custom_platform refuses DuckDB's own platform names
         run: |
-          platform=$("$RUNNER_TEMP/false/duckdb" -no-init -csv -noheader -c "PRAGMA platform")
-          echo "$platform"
-          [[ "$platform" == *_bazel* ]]
+          if bazel build ${{ matrix.flags }} --@duckdb//:custom_platform=linux_amd64 @duckdb//tools/shell:duckdb 2> "$RUNNER_TEMP/custom.log"; then
+            echo "::error::custom_platform=linux_amd64 was accepted"
+            exit 1
+          fi
+          grep "DuckDB publishes extensions under this name" "$RUNNER_TEMP/custom.log"
 
-      - name: Load the extensions
-        run: python3 ../../tools/check_prebuilt_extensions.py "$RUNNER_TEMP/true/duckdb${{ runner.os == 'Windows' && '.exe' || '' }}"
+      # Loads them into the build with the flag, and checks that the one without refuses
+      # the same files.
+      - name: Load the extensions, and check that the default build refuses them
+        run: |
+          suffix=${{ runner.os == 'Windows' && '.exe' || '' }}
+          python3 ../../tools/check_prebuilt_extensions.py "$RUNNER_TEMP/true/duckdb$suffix" --refusing "$RUNNER_TEMP/false/duckdb$suffix"

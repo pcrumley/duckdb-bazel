@@ -70,6 +70,43 @@ jobs:
       - name: Test with every optional extension
         run: bazel test //... --keep_going
 
+      # The vendored mbedtls and fsst must not be among the shared library's exports:
+      # see bazel/libduckdb_hidden.map. Not on Windows, where a DLL exports only what
+      # DuckDB marks. The linker takes a list that matches nothing without complaint,
+      # hence the check; duckdb_open shows that the listing itself works.
+      - name: Check what the shared library exports
+        if: runner.os != 'Windows'
+        env:
+          VENDORED: ^_?(duckdb_mbedtls_|_Z[0-9]+duckdb_mbedtls_|_ZNK?14duckdb_libfsst|_ZNK?29duckdb_MbedTLS|_ZT[ISV]N?14duckdb_libfsst|_ZT[ISV]29duckdb_MbedTLS)
+        run: |
+          bazel build @duckdb//:libduckdb
+          library=$(bazel cquery --output=files @duckdb//:libduckdb 2>/dev/null)
+          if [[ "$RUNNER_OS" == macOS ]]; then nm -gU "$library"; else nm -D --defined-only "$library"; fi |
+            awk '{print $NF}' > "$RUNNER_TEMP/exports"
+          grep -qE '^_?duckdb_open$' "$RUNNER_TEMP/exports"
+          if grep -E "$VENDORED" "$RUNNER_TEMP/exports"; then
+            echo "::error::the shared library exports symbols of the vendored mbedtls or fsst"
+            exit 1
+          fi
+
+      # The build gives the vendored mbedtls and fsst names with a duckdb_ prefix, so that
+      # a program can link DuckDB statically next to another copy of either: see
+      # bazel/mbedtls_rename.h. A name the list misses keeps mbedtls's own, hence the
+      # check, on a program that has all of DuckDB linked in.
+      - name: Check that the vendored mbedtls and fsst have names of their own
+        if: runner.os != 'Windows'
+        run: |
+          bazel build --dynamic_mode=off //:smoke_test
+          program=$(bazel cquery --dynamic_mode=off --output=files //:smoke_test 2>/dev/null)
+          if [[ "$RUNNER_OS" == macOS ]]; then nm -U "$program"; else nm --defined-only "$program"; fi |
+            awk '{print $NF}' > "$RUNNER_TEMP/symbols"
+          grep -qE '^_?duckdb_mbedtls_aes_init$' "$RUNNER_TEMP/symbols"
+          grep -qE '^_?_ZNK?14duckdb_libfsst' "$RUNNER_TEMP/symbols"
+          if grep -E '^_?(mbedtls_|_Z[0-9]+mbedtls_|_ZNK?7libfsst|_ZNK?22MbedTLS|_ZT[ISV]N?7libfsst|_ZT[ISV]22MbedTLS)' "$RUNNER_TEMP/symbols"; then
+            echo "::error::the vendored mbedtls or fsst defines symbols without the duckdb_ prefix"
+            exit 1
+          fi
+
       - name: Test with no optional extensions, no jemalloc, static link
         run: >
           bazel test //... --keep_going
@@ -109,12 +146,20 @@ jobs:
   # Upstream's own test suite, against an optimised build with every extension. A job of
   # its own because it needs an optimised build of DuckDB, separate from the smoke job's.
   unittest:
-    name: DuckDB test suite (${{ matrix.os }})
+    name: DuckDB test suite (${{ matrix.os }}${{ matrix.version && format(', {0}', matrix.version) || '' }}${{ matrix.compiler && format(', {0}', matrix.compiler) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+        # The version the smoke workspace names, on every platform, and the older one
+        # that is also published, on one.
+        version: [""]
+        # Empty for the platform's usual compiler, which on Windows is clang-cl here.
+        compiler: [""]
+        include:
+          - {os: ubuntu-24.04, version: 1.5.6, compiler: ""}
+          - {os: windows-2025, version: "", compiler: msvc}
     timeout-minutes: 180
     defaults:
       run:
@@ -131,24 +176,37 @@ jobs:
           # The smoke job for this platform saves the same two caches.
           cache-save: false
 
+      # Before the cache steps, whose keys hash this workspace.
+      - name: Select the module version
+        if: matrix.version != ''
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          test -d "../../modules/duckdb/$VERSION"
+          sed -i.bak "s/\(name = \"duckdb\", version = \)\"[^\"]*\"/\1\"$VERSION\"/" MODULE.bazel
+          rm MODULE.bazel.bak
+          grep '"duckdb"' MODULE.bazel
+
       # A cache of its own: the optimised objects are different from the smoke job's.
       - name: Restore disk cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/duckdb-bazel-disk-cache
-          key: disk-cache-unittest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}
-          restore-keys: disk-cache-unittest-${{ runner.os }}-${{ runner.arch }}-
+          key: disk-cache-unittest${{ matrix.version }}${{ matrix.compiler }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}
+          restore-keys: disk-cache-unittest${{ matrix.version }}${{ matrix.compiler }}-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Mark start of build
         run: touch "$RUNNER_TEMP/build-start"
 
       # On Windows the suite is built with clang-cl, the compiler upstream builds and
-      # tests its Windows releases with. The smoke job covers MSVC.
+      # tests its Windows releases with, and once more with MSVC. One test is left out
+      # with MSVC, by msvc_test_config.json, which the README names: DuckDB returns a wrong timestamp there
+      # instead of an error.
       #
       # The clang-cl that ships with Visual Studio, not the separate LLVM on the runner:
       # MSVC's standard library refuses a Clang older than the one it was released with.
       - name: Find Visual Studio's clang-cl
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.compiler == ''
         run: |
           vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
           llvm="$vs\\VC\\Tools\\Llvm\\x64"
@@ -161,7 +219,8 @@ jobs:
         # a later attempt is reported as flaky, not as passed.
         run: >
           bazel test -c opt @duckdb//:unittest --keep_going --flaky_test_attempts=3
-          ${{ runner.os == 'Windows' && '--config=clang-cl' || '' }}
+          ${{ runner.os == 'Windows' && matrix.compiler == '' && '--config=clang-cl' || '' }}
+          ${{ matrix.compiler == 'msvc' && '--test_arg=--test-config "--test_arg=$(cygpath -m "$PWD/msvc_test_config.json")"' || '' }}
 
       - name: Trim disk cache
         run: find ~/.cache/duckdb-bazel-disk-cache -type f ! -newer "$RUNNER_TEMP/build-start" -delete
@@ -172,7 +231,7 @@ jobs:
         with:
           path: ~/.cache/duckdb-bazel-disk-cache
           key: >-
-            disk-cache-unittest-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}${{
+            disk-cache-unittest${{ matrix.version }}${{ matrix.compiler }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}${{
             job.status != 'success' && format('-failed-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
   # Every run saves its disk caches under new keys, and a restore takes the newest, so
