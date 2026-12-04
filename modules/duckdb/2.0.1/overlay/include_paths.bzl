@@ -23,7 +23,7 @@ def _include_paths_impl(ctx):
         compilation_context = cc_common.create_compilation_context(includes = depset(paths)),
     )]
 
-_include_paths = rule(
+include_paths = rule(
     implementation = _include_paths_impl,
     doc = "Adds directories of this package to the include path of what depends on it, with -I.",
     attrs = {
@@ -35,7 +35,7 @@ _include_paths = rule(
 def duckdb_cc_library(name, includes = [], deps = [], **kwargs):
     """rules_cc's cc_library, except for how `includes` reaches the compiler: see above."""
     if includes:
-        _include_paths(
+        include_paths(
             name = name + "_include_paths",
             dirs = includes,
             visibility = ["//visibility:private"],

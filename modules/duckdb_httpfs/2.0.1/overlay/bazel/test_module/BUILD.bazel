@@ -1,0 +1,34 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+# Runs each argument as SQL and prints the last result.
+cc_binary(
+    name = "query",
+    srcs = ["query.cc"],
+    copts = select({
+        "@platforms//os:windows": ["/utf-8"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "@duckdb",
+        "@duckdb_httpfs",
+    ],
+)
+
+# Serves a file over HTTP and HTTPS on this machine and reads it with :query. The
+# certificate and its private key were made for this test and protect nothing.
+py_test(
+    name = "httpfs_test",
+    srcs = ["httpfs_test.py"],
+    args = [
+        "$(rlocationpath :query)",
+        "$(rlocationpath test_only_localhost.crt)",
+        "$(rlocationpath test_only_localhost.key)",
+    ],
+    data = [
+        "test_only_localhost.crt",
+        "test_only_localhost.key",
+        ":query",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)

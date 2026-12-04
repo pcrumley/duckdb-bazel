@@ -58,6 +58,13 @@ full list and what the checks cannot see.
 When DuckDB's error message says to `INSTALL` an extension from the table above, set its
 flag instead.
 
+## Extensions built from source
+
+In DuckDB 2.0, `duckdb_static_extension` in `@duckdb//:extension.bzl` compiles an extension
+written against DuckDB's C++ interface in the same build, with the same toolchain, headers
+and defines as DuckDB, and links it into the program. The `duckdb_httpfs` module is the
+`httpfs` extension built this way.
+
 ## How the build files are made
 
 `overlay/BUILD.bazel` is written by hand to mirror upstream's CMake build, with globs over

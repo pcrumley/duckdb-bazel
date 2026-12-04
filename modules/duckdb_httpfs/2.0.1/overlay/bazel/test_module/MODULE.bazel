@@ -1,0 +1,14 @@
+# The module that the Bazel Central Registry's presubmit tests the extension with: a
+# program that links it and reads over HTTP and HTTPS from a server the test starts.
+module(name = "duckdb_httpfs_test_module")
+
+bazel_dep(name = "duckdb_httpfs")
+local_path_override(
+    module_name = "duckdb_httpfs",
+    path = "../..",
+)
+
+bazel_dep(name = "duckdb", version = "2.0.1")
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "rules_cc", version = "0.2.22")
+bazel_dep(name = "rules_python", version = "2.5.2")
