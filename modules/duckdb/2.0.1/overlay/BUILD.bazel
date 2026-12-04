@@ -257,6 +257,18 @@ duckdb_cc_library(
     deps = [":headers"],
 )
 
+# SPIKE: what an extension outside this source tree is compiled against: DuckDB's headers,
+# the vendored libraries' headers, and the defines DuckDB's own sources get.
+duckdb_cc_library(
+    name = "extension_sdk",
+    defines = COMMON_DEFINES,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":headers",
+        ":third_party_headers",
+    ],
+)
+
 duckdb_cc_library(
     name = "jemalloc_lib",
     srcs = glob(["third_party/jemalloc/src/*.c"]),

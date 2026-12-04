@@ -1,0 +1,83 @@
+name: httpfs spike
+
+# Temporary: builds the httpfs extension from source against the duckdb module and reads
+# over HTTP and HTTPS with it, on each platform. Runs on pushes to the spike's branch.
+on:
+  push:
+    branches: [httpfs-spike]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  httpfs:
+    name: httpfs (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    defaults:
+      run:
+        shell: bash
+        working-directory: e2e/httpfs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+          cache-save: false
+
+      - name: Build
+        run: bazel build -c opt //:query
+
+      - name: The extension is linked in
+        run: |
+          bazel-bin/query "SELECT extension_name, loaded, install_mode FROM duckdb_extensions() WHERE extension_name = 'httpfs'" "PRAGMA platform" | tee out.txt
+          grep -q "httpfs.true.STATICALLY_LINKED" out.txt
+
+      - name: Read over HTTP from a local server
+        run: |
+          mkdir served
+          printf 'a,b\n1,hello\n2,world\n' > served/x.csv
+          python3 -m http.server 18765 --bind 127.0.0.1 --directory served &
+          sleep 3
+          bazel-bin/query "SELECT sum(a) AS total FROM read_csv('http://127.0.0.1:18765/x.csv')" | tee out.txt
+          grep -qw "3" out.txt
+          bazel-bin/query "COPY (SELECT range AS i FROM range(1000)) TO 'served/r.parquet'" "SELECT sum(i) AS total FROM 'http://127.0.0.1:18765/r.parquet'" | tee out.txt
+          grep -qw "499500" out.txt
+
+      - name: Read over HTTPS with curl
+        if: ${{ !cancelled() }}
+        run: |
+          bazel-bin/query "SELECT count(*) FROM read_csv('https://raw.githubusercontent.com/duckdb/duckdb/v2.0.1/data/csv/customer.csv')" | tee out.txt
+          grep -qw "10" out.txt
+
+      - name: Read over HTTPS with httplib
+        if: ${{ !cancelled() }}
+        run: |
+          bazel-bin/query "SET httpfs_client_implementation = 'httplib'" "SELECT count(*) FROM read_csv('https://raw.githubusercontent.com/duckdb/duckdb/v2.0.1/data/csv/customer.csv')" | tee out.txt
+          grep -qw "10" out.txt
+
+      - name: A certificate that is not trusted is refused
+        if: ${{ !cancelled() }}
+        run: |
+          if bazel-bin/query "SELECT count(*) FROM read_csv('https://self-signed.badssl.com/x.csv')" 2> err.txt; then
+            echo "The query succeeded."
+            exit 1
+          fi
+          cat err.txt
+          grep -qi "certificate" err.txt
+
+      - name: An encrypted database
+        if: ${{ !cancelled() }}
+        run: |
+          bazel-bin/query "ATTACH 'e.db' AS e (ENCRYPTION_KEY 'k123')" "CREATE TABLE e.t AS SELECT range AS i FROM range(100000)" "DETACH e" "ATTACH 'e.db' AS e2 (ENCRYPTION_KEY 'k123')" "SELECT sum(i) AS total FROM e2.t" | tee out.txt
+          grep -qw "4999950000" out.txt
