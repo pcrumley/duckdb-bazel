@@ -21,16 +21,17 @@ import tarfile
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MODULE_DIR = ROOT / "modules" / "duckdb"
+MODULES = ROOT / "modules"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("version", help="module version, for example 1.5.6")
     parser.add_argument("directory", type=pathlib.Path, help="directory to create")
+    parser.add_argument("--module", default="duckdb", help="module name, duckdb unless given")
     args = parser.parse_args()
 
-    version_dir = MODULE_DIR / args.version
+    version_dir = MODULES / args.module / args.version
     if not version_dir.is_dir():
         sys.exit(f"{version_dir.relative_to(ROOT)} does not exist")
     if args.directory.exists():

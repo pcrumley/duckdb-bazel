@@ -24,7 +24,11 @@ package(default_visibility = ["//visibility:private"])
 
 licenses(["notice"])  # MIT
 
-exports_files(["LICENSE"])
+exports_files([
+    "LICENSE",
+    # The template duckdb_static_extension fills in.
+    "bazel/static_extension.cpp.in",
+])
 
 # Use DuckDB's vendored jemalloc for its own allocations, as upstream does by default on
 # 64-bit glibc Linux. It is prefixed (duckdb_je_*) and does not replace malloc for the
@@ -257,14 +261,16 @@ duckdb_cc_library(
     deps = [":headers"],
 )
 
-# SPIKE: what an extension outside this source tree is compiled against: DuckDB's headers,
-# the vendored libraries' headers, and the defines DuckDB's own sources get.
+# What duckdb_static_extension in extension.bzl compiles an extension against: DuckDB's
+# headers, internal ones included, the vendored libraries' headers, and the defines
+# DuckDB's own sources get. Use it through that macro.
 duckdb_cc_library(
     name = "extension_sdk",
     defines = COMMON_DEFINES,
     visibility = ["//visibility:public"],
     deps = [
         ":headers",
+        ":static_build",
         ":third_party_headers",
     ],
 )

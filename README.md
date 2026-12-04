@@ -94,8 +94,68 @@ build --@duckdb//:parquet=false
 
 These are flags of the build, so only whoever runs Bazel can set them: a library that
 depends on `@duckdb` cannot ask for an extension in its own build files, and has to tell
-its users which flags it needs. Extensions outside DuckDB's source tree are not covered at
-all: see the end of the next section.
+its users which flags it needs. Extensions outside DuckDB's source tree are built from
+source: see the next section.
+
+### Extensions built from source
+
+DuckDB 2.0 only. An extension that is not in DuckDB's source tree can be compiled in the
+same build and linked into the program, with the same toolchain, headers and defines as
+DuckDB. The two then cannot disagree about DuckDB's internal C++ interface, which is what
+makes the published binaries unsafe in a build that is not DuckDB's own: see
+[Prebuilt extensions](#prebuilt-extensions).
+
+`httpfs`, for HTTP(S) and S3, is a module of its own in this registry:
+
+```starlark
+bazel_dep(name = "duckdb", version = "2.0.1")
+bazel_dep(name = "duckdb_httpfs", version = "2.0.1")
+```
+
+```starlark
+cc_binary(
+    name = "app",
+    srcs = ["app.cc"],
+    deps = [
+        "@duckdb",
+        "@duckdb_httpfs",
+    ],
+)
+```
+
+Every database the program opens then has `httpfs` loaded, and `duckdb_extensions()`
+shows it as `STATICALLY_LINKED`. The module's version is the DuckDB release it belongs to:
+the extension has no version numbers of its own, and each DuckDB release names a commit of
+it. Its sources are not patched. It uses the registry's `curl`, with BoringSSL for TLS,
+which is that module's default; it is tested with BoringSSL only.
+
+Two things to know about `httpfs` itself, which are the same in DuckDB's own builds. Its
+`enable_server_cert_verification` setting is off by default, and with it off only the
+default HTTP client, curl, checks the server's certificate: the `httplib` client does not.
+And linking it makes DuckDB encrypt databases with the TLS library instead of its vendored
+mbedtls.
+
+For any other extension written against DuckDB's C++ interface, `duckdb_static_extension`
+does the same:
+
+```starlark
+load("@duckdb//:extension.bzl", "duckdb_static_extension")
+
+duckdb_static_extension(
+    name = "my_extension",
+    srcs = glob(["src/**/*.cpp", "src/include/**/*.hpp"]),
+    extension_version = "1.0.0",
+    includes = ["src/include"],
+    implementation_deps = ["@some_library"],
+)
+```
+
+The sources define the entry point as DuckDB's extensions do, with
+`DUCKDB_CPP_EXTENSION_ENTRY(my_extension, loader)`, and can include DuckDB's internal
+headers and those of the libraries it vendors. The target depends on `@duckdb`, the
+static library, so it cannot be combined with `@duckdb//:duckdb_shared`. What the macro
+does not do is provide the extension's own dependencies: an extension that needs a library
+needs a Bazel build of that library.
 
 ### Prebuilt extensions
 
@@ -298,12 +358,15 @@ modules/duckdb/
       unity.bzl              macro that compiles a source directory as one unit
       platform_name.bzl      checks the name given to --@duckdb//:custom_platform
       include_paths.bzl      duckdb_cc_library: a cc_library whose include paths are -I
+      extension.bzl          duckdb_static_extension: an extension built from source
       bazel/                 sources the build adds: the platform name, the build checks,
                              the mbedtls rename, the entry point of upstream's test runner
       bazel/test_module/     module the BCR presubmit tests DuckDB with
       loadable_extension.bzl macro that builds a loadable extension, for the tests
       tools/shell/           package of the command-line shell
       generated/             stand-ins for files upstream's CMake generates (1.5 only)
+modules/duckdb_httpfs/       the httpfs extension, built with duckdb_static_extension;
+                             the same layout, with its test in bazel/test_module
 e2e/smoke/                   consumer workspace that resolves duckdb from this checkout
 tools/update_integrity.py    syncs overlay/MODULE.bazel and the hashes in source.json
 tools/bump_version.py        adds a DuckDB version, starting from an existing one
@@ -337,6 +400,15 @@ with no flags:
 tools/presubmit_tree.py 1.5.6 /tmp/duckdb-1.5.6
 cd /tmp/duckdb-1.5.6/bazel/test_module
 bazel test //...
+```
+
+For the `duckdb_httpfs` module, add `--module duckdb_httpfs`. Its test module takes
+`duckdb` from a registry, so name this one first:
+
+```
+tools/presubmit_tree.py 2.0.1 /tmp/httpfs --module duckdb_httpfs
+cd /tmp/httpfs/bazel/test_module
+bazel test //... --registry=file:///path/to/duckdb-bazel --registry=https://bcr.bazel.build
 ```
 
 The "BCR presubmit" workflow does this on Linux, macOS and Windows with Bazel 7, 8 and 9.

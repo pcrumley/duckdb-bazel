@@ -1,0 +1,15 @@
+module(
+    name = "duckdb_httpfs",
+    # The DuckDB release this is the httpfs extension of. The extension has no version
+    # numbers of its own: each DuckDB release names a commit of it.
+    version = "2.0.1",
+    compatibility_level = 2,
+    # Registry overlays need Bazel 7.2.1 or newer.
+    bazel_compatibility = [">=7.2.1"],
+)
+
+bazel_dep(name = "duckdb", version = "2.0.1")
+
+# The version curl names. curl 8.23.0 does not compile with a newer BoringSSL.
+bazel_dep(name = "boringssl", version = "0.20260616.0")
+bazel_dep(name = "curl", version = "8.23.0")

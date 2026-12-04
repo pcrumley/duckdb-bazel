@@ -1,0 +1,49 @@
+"""Bazel build of DuckDB's httpfs extension, as part of a program.
+
+Maintained by the community, not by DuckDB. The extension's own build is CMake with
+vcpkg, which this mirrors: the same sources and defines, with curl and a TLS library
+from the registry.
+"""
+
+load("@duckdb//:extension.bzl", "duckdb_static_extension")
+
+package(default_visibility = ["//visibility:private"])
+
+licenses(["notice"])  # MIT
+
+exports_files(["LICENSE"])
+
+# The commit, as upstream's build reports it for an extension without a release tag.
+HTTPFS_VERSION = "f71cfdb"
+
+# The httpfs extension: reading and writing over HTTP(S) and S3. A program that depends
+# on this has it loaded in every database it opens.
+#
+# curl decides the TLS library: BoringSSL unless --@curl//:ssl_lib says otherwise, and
+# the extension is tested with BoringSSL only.
+duckdb_static_extension(
+    name = "duckdb_httpfs",
+    srcs = glob(
+        [
+            "src/**/*.cpp",
+            "src/include/**/*.hpp",
+        ],
+        # For WebAssembly, which this build does not target.
+        exclude = ["src/http/httpfs_client_wasm.cpp"],
+    ),
+    extension_name = "httpfs",
+    extension_version = HTTPFS_VERSION,
+    implementation_deps = [
+        "@boringssl//:crypto",
+        "@boringssl//:ssl",
+        "@curl",
+    ],
+    includes = ["src/include"],
+    local_defines = [
+        # Upstream sets both: the first makes DuckDB encrypt with the TLS library in
+        # place of its vendored mbedtls.
+        "OVERRIDE_ENCRYPTION_UTILS=1",
+        'EXT_VERSION_HTTPFS=\\"%s\\"' % HTTPFS_VERSION,
+    ],
+    visibility = ["//visibility:public"],
+)
