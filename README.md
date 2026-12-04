@@ -79,6 +79,12 @@ and `icu` in 2.0.
 | `tpch` | `--@duckdb//:tpch` | off |
 | `tpcds` | `--@duckdb//:tpcds` | off |
 
+When a query needs an extension that is not linked, DuckDB's error says to run
+`INSTALL json; LOAD json;` or the like. In a default build that fails with HTTP 404,
+because DuckDB publishes no extensions under this build's platform name (see
+[Prebuilt extensions](#prebuilt-extensions)). Set the extension's flag instead. In 1.5
+that is how to get `json`, and `icu` for time zones and collations.
+
 For example, in `.bazelrc`:
 
 ```
