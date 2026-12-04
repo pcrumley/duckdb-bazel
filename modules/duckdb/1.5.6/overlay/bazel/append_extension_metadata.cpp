@@ -4,9 +4,11 @@
 //
 //   append_extension_metadata <library> <output> <abi type> <duckdb version> <extension version>
 //
-// The platform recorded is the one this tool is compiled for, as upstream's build
-// records the platform of a program it runs. So the result is only loadable when the
-// build is not a cross-compilation.
+// The platform recorded is the one this tool is compiled for, as upstream's build records
+// the platform of a program it runs. So the tool has to be built in the configuration
+// DuckDB is built in, and the build cannot be a cross-compilation.
+
+#include "bazel/platform_name.hpp"
 
 #include "duckdb/common/platform.hpp"
 

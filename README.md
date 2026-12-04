@@ -75,6 +75,46 @@ build --@duckdb//:json=true
 build --@duckdb//:parquet=false
 ```
 
+### Prebuilt extensions
+
+The extensions DuckDB publishes, which `INSTALL` and `LOAD` fetch, are refused by default.
+They are compiled for DuckDB's own release binaries, and most use its internal C++
+interface, so they work only in a build that is binary compatible with DuckDB's. That
+depends on your toolchain, and DuckDB does not check it: it compares the DuckDB version and
+a platform name such as `linux_amd64`. Loading an incompatible extension is undefined
+behaviour: it can crash, return wrong results or corrupt memory and data.
+
+So this build reports a platform name that no published extension has, such as
+`linux_amd64_bazel`. `INSTALL` then finds nothing to download, and `LOAD` reports that the
+extension is for another platform. (DuckDB's own `allow_unsigned_extensions` and
+`allow_extensions_metadata_mismatch` settings, both off by default, together turn that check
+off.) Prefer the flags above for the extensions they cover,
+which are compiled with the rest of your build.
+
+If your toolchain is binary compatible with the one DuckDB's releases are built with, you
+can allow them:
+
+```
+build --@duckdb//:prebuilt_extensions=true
+```
+
+Only you can judge that. CI loads a few extensions with this flag on each platform it
+tests, but that is a sample and no proof. Note that DuckDB 2.0 then also installs and loads
+known extensions by itself when a query needs one, unless `autoinstall_known_extensions`
+and `autoload_known_extensions` are set to `false`.
+
+Builds known to be incompatible refuse them even with the flag: those with libc++ on Linux,
+libc++ with another ABI version than 1, libstdc++'s debug mode (`_GLIBCXX_DEBUG`), the
+debug runtime on Windows (`/MDd` or `/MTd`), a `DEBUG` define or a `STANDARD_VECTOR_SIZE`
+other than the default. Other incompatible builds are not detected.
+
+`--@duckdb//:custom_platform=<name>` sets the platform name yourself, for example to load
+extensions of your own built for that name.
+
+Extensions written against DuckDB's stable C API do not depend on binary compatibility in
+this way, but DuckDB compares the platform name for them too, so they are refused as well.
+Extensions outside DuckDB's own source tree cannot be built from source with this module.
+
 ### jemalloc
 
 On Linux, DuckDB uses its vendored jemalloc for its own allocations, as upstream's builds
@@ -173,6 +213,7 @@ e2e/smoke/                   consumer workspace that resolves duckdb from this c
 tools/update_integrity.py    syncs overlay/MODULE.bazel and the hashes in source.json
 tools/bump_version.py        adds a DuckDB version, starting from an existing one
 tools/presubmit_tree.py      lays out a version's source tree as a registry does
+tools/check_prebuilt_extensions.py  loads DuckDB's published extensions into a shell
 ```
 
 ## Develop

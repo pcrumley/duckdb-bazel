@@ -1,0 +1,105 @@
+name: Prebuilt extensions
+
+# Loads extensions DuckDB publishes into the DuckDB built here, to check that the two are
+# binary compatible. A workflow of its own, and not a required check, because it depends
+# on DuckDB's servers and on binaries that can change without a change here: hence the
+# weekly run too.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Module version to test (empty for the smoke workspace's)
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The job runs native code from DuckDB and from the authors of a community extension, so
+# it gets no more than a read-only token, and saves no cache.
+permissions:
+  contents: read
+
+jobs:
+  load:
+    name: Prebuilt extensions (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        # The builds CI has a cache of: the test suite's optimised one, and on Windows
+        # the smoke test's too, as that is the one compiled with MSVC.
+        include:
+          - {name: ubuntu-24.04, os: ubuntu-24.04, cache: unittest-Linux, flags: -c opt}
+          - {name: ubuntu-24.04-arm, os: ubuntu-24.04-arm, cache: unittest-Linux, flags: -c opt}
+          - {name: macos-15, os: macos-15, cache: unittest-macOS, flags: -c opt}
+          - {name: "windows-2025, clang-cl", os: windows-2025, cache: unittest-Windows, flags: -c opt --config=clang-cl}
+          - {name: "windows-2025, MSVC default mode", os: windows-2025, cache: windows-2025, flags: ""}
+    defaults:
+      run:
+        shell: bash
+        working-directory: e2e/smoke
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        with:
+          module-root: e2e/smoke
+          bazelisk-cache: true
+          repository-cache: true
+          cache-save: false
+
+      # Saved by the CI workflow. On a pull request that changes the build files, its
+      # jobs run at the same time as this one, so this compiles what changed as well.
+      - name: Restore disk cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/duckdb-bazel-disk-cache
+          key: disk-cache-${{ matrix.cache }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}
+          restore-keys: disk-cache-${{ matrix.cache }}-${{ runner.arch }}-
+
+      - name: Select the module version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          test -d "../../modules/duckdb/$VERSION"
+          sed -i.bak "s/\(name = \"duckdb\", version = \)\"[^\"]*\"/\1\"$VERSION\"/" MODULE.bazel
+          grep '"duckdb"' MODULE.bazel
+
+      # As in the CI workflow.
+      - name: Find Visual Studio's clang-cl
+        if: contains(matrix.flags, 'clang-cl')
+        run: |
+          vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+          llvm="$vs\\VC\\Tools\\Llvm\\x64"
+          "$(cygpath -u "$llvm")/bin/clang-cl.exe" --version
+          echo "BAZEL_LLVM=$llvm" >> "$GITHUB_ENV"
+
+      - name: Build the shell, with and without prebuilt extensions
+        run: |
+          suffix=${{ runner.os == 'Windows' && '.exe' || '' }}
+          for allowed in false true; do
+            flags="${{ matrix.flags }} --@duckdb//:prebuilt_extensions=$allowed"
+            bazel build $flags @duckdb//tools/shell:duckdb
+            mkdir -p "$RUNNER_TEMP/$allowed"
+            cp -L "$(bazel info $flags bazel-bin)/external/duckdb+/tools/shell/duckdb$suffix" "$RUNNER_TEMP/$allowed/"
+          done
+
+      # The platform name is what makes DuckDB refuse them.
+      - name: Check that they are refused by default
+        run: |
+          platform=$("$RUNNER_TEMP/false/duckdb" -no-init -csv -noheader -c "PRAGMA platform")
+          echo "$platform"
+          [[ "$platform" == *_bazel* ]]
+
+      - name: Load the extensions
+        run: python3 ../../tools/check_prebuilt_extensions.py "$RUNNER_TEMP/true/duckdb${{ runner.os == 'Windows' && '.exe' || '' }}"
