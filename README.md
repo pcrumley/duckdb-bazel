@@ -287,6 +287,7 @@ Bazel caches the result, but CI and fresh checkouts pay it again unless you use
 bazel_registry.json          marks this repository as a registry
 modules/duckdb/
   metadata.json
+  README.md                  what a user of the registry needs to know about the module
   2.0.1/
     source.json              upstream tarball, plus a hash for each overlay file
     MODULE.bazel
