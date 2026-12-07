@@ -129,6 +129,11 @@ the extension has no version numbers of its own, and each DuckDB release names a
 it. Its sources are not patched. It uses the registry's `curl`, with BoringSSL for TLS,
 which is that module's default; it is tested with BoringSSL only.
 
+On an Intel Mac with Homebrew's OpenSSL linked into `/usr/local/include`, BoringSSL does
+not compile with Bazel 7 or 8: Apple's clang finds Homebrew's `openssl/*.h` before
+BoringSSL's own. Use Bazel 9, or `brew unlink openssl@3`. Apple Silicon is not affected,
+since Homebrew is in `/opt/homebrew` there.
+
 Two things to know about `httpfs` itself, which are the same in DuckDB's own builds. Its
 `enable_server_cert_verification` setting is off by default, and with it off only the
 default HTTP client, curl, checks the server's certificate: the `httplib` client does not.

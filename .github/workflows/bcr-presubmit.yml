@@ -56,6 +56,8 @@ jobs:
           bazel --version
           bazel test //... --test_output=errors --disk_cache="$RUNNER_TEMP/cache"
           bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb --disk_cache="$RUNNER_TEMP/cache"
+          # So that the next step, in another workspace, does not have to stop this server.
+          bazel shutdown
 
       # The httpfs module's test module, for the same version if there is one. It takes
       # duckdb from this repository's registry, as it will from the BCR. The disk cache
@@ -63,6 +65,11 @@ jobs:
       - name: Run the httpfs test module
         if: ${{ hashFiles(format('modules/duckdb_httpfs/{0}/source.json', inputs.version || '2.0.1')) != '' }}
         run: |
+          # This runner has Homebrew's OpenSSL in /usr/local/include, which Apple's clang
+          # searches before the -isystem directories that Bazel 7 and 8 give BoringSSL's
+          # own headers, so BoringSSL does not compile. The README says so; the BCR's
+          # machines have no such headers.
+          if [[ -d /usr/local/include/openssl ]]; then brew unlink openssl@3; fi
           python3 tools/presubmit_tree.py "${{ inputs.version || '2.0.1' }}" "$RUNNER_TEMP/h" --module duckdb_httpfs
           registry=$(python3 -c "import pathlib; print(pathlib.Path('.').resolve().as_uri())")
           cd "$RUNNER_TEMP/h/bazel/test_module"
@@ -106,6 +113,8 @@ jobs:
           bazel --version
           bazel test //... --test_output=errors --disk_cache=/tmp/cache
           bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb --disk_cache=/tmp/cache
+          # So that the next step, in another workspace, does not have to stop this server.
+          bazel shutdown
 
       # The httpfs module's test module, for the same version if there is one. It takes
       # duckdb from this repository's registry, as it will from the BCR. The disk cache
