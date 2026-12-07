@@ -83,7 +83,11 @@ jobs:
   debian11:
     name: ${{ inputs.version || '2.0.1' }}, Bazel ${{ matrix.bazel }} (debian11)
     runs-on: ubuntu-24.04
-    container: gcr.io/bazel-public/debian11-java17
+    container:
+      image: gcr.io/bazel-public/debian11-java17
+      # An init process, so that a Bazel server that has exited is seen to be gone:
+      # without one, `bazel shutdown` below waits for it and gives up.
+      options: --init
     timeout-minutes: 240
     strategy:
       fail-fast: false
