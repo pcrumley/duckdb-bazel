@@ -1,0 +1,17 @@
+{
+    "homepage": "https://duckdb.org/docs/current/core_extensions/httpfs/overview",
+    "maintainers": [
+        {
+            "github": "pcrumley",
+            "github_user_id": 15001732,
+            "name": "Patrick Crumley"
+        }
+    ],
+    "repository": [
+        "github:duckdb/duckdb-httpfs"
+    ],
+    "versions": [
+        "2.0.1"
+    ],
+    "yanked_versions": {}
+}

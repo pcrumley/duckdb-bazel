@@ -119,6 +119,21 @@ jobs:
           --@duckdb//:jemalloc=false
           --dynamic_mode=off
 
+      # The httpfs extension, built from source by modules/duckdb_httpfs, in the test
+      # module the registry's presubmit runs. In this job for its disk cache: the DuckDB
+      # underneath is the one the steps above compiled.
+      - name: Test the httpfs module
+        run: |
+          python3 ../../tools/presubmit_tree.py 2.0.1 "$RUNNER_TEMP/httpfs" --module duckdb_httpfs
+          registry=$(python3 -c "import pathlib; print(pathlib.Path('../..').resolve().as_uri())")
+          standard=$([[ "$RUNNER_OS" == Windows ]] && echo /std:c++17 || echo -std=c++17)
+          export USE_BAZEL_VERSION=$(cat .bazelversion)
+          cd "$RUNNER_TEMP/httpfs/bazel/test_module"
+          bazel test //... --test_output=errors --lockfile_mode=off \
+            --registry="$registry" --registry=https://bcr.bazel.build \
+            --cxxopt="$standard" --host_cxxopt="$standard" \
+            --disk_cache=~/.cache/duckdb-bazel-disk-cache
+
       # Bazel refreshes the modification time of every cache entry it uses, so anything
       # older than the start of this build was not needed and would only grow the cache.
       # Skipped after a failure: a build that stopped early has not touched most of what

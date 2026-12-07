@@ -19,7 +19,7 @@
         "bazel/unittest_main.cpp": "sha256-u2sMI1l3hdVIotsWjoicdYkbYSI2OtFAViEYViqPRdQ=",
         "generated/generated_extension_headers.hpp": "sha256-BahBFwHYASXKPG4jtOh7814BWzBabN/UvNOx1vpvvPc=",
         "generated/generated_extension_loader.cpp": "sha256-N10FrK43UVjH36bZIzfblhpMKk0Xe7Qi1wIZAkai2ng=",
-        "include_paths.bzl": "sha256-3Vvw9xjop73fRPzCwRMsTPOvf07+/BbZec4pJr58RcY=",
+        "include_paths.bzl": "sha256-8D4Vuvgl0fW5Cnfcyvu0yvFk6KFOnmG097Xmo+7n1UM=",
         "loadable_extension.bzl": "sha256-z3IlEVyzoT7V2FkmntciHAT6bA6dCamMqaQ9SD1F5fU=",
         "platform_name.bzl": "sha256-ByCvDvv9iadwJgiPMmE0nZjz+GzX79AqvPaP100gsEs=",
         "tools/shell/BUILD.bazel": "sha256-W+R7d6lkBlnDcAlotadamheXhMrBN/eQhuOc0PXOhEA=",
