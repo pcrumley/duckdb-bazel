@@ -7,7 +7,7 @@
         "MODULE.bazel": "sha256-iUD3PYPxi+5HqVvmnvpzaRjKs5l0a7ufjn2EKFDhfO4=",
         "bazel/test_module/BUILD.bazel": "sha256-klQaeA6riwkgby2bm3l+HXuTp8HWfrRpQVecFeWo+xY=",
         "bazel/test_module/MODULE.bazel": "sha256-co3YRzTW9DiwfT49uhG+psTWzi32kBq4d+Rdy9/rjSQ=",
-        "bazel/test_module/httpfs_test.py": "sha256-VdCEi7een2YbRGalVCsG4Ukv9+LE4rlLILeCmSepFKE=",
+        "bazel/test_module/httpfs_test.py": "sha256-uappFFDD/6iiCgNM96x3R4VX+a2xeSRK4smJg65Dlsw=",
         "bazel/test_module/query.cc": "sha256-OO7/v19AMcEgsMB1gbmvMC/npX7lbwDv/XmKM/in4SU=",
         "bazel/test_module/test_only_localhost.crt": "sha256-2oUipsRotou2zTC9+uLn5FzmjtbOrVJN5TajgyYmgdo=",
         "bazel/test_module/test_only_localhost.key": "sha256-rU05ZJQ/2hS+kxC6f1KnZU3Cmuhs2oHXM3z6xYO7y6E="

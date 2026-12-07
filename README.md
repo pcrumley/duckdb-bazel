@@ -221,10 +221,23 @@ those.
 
 Extensions written against DuckDB's stable C API do not depend on binary compatibility in
 this way, but DuckDB compares the platform name for them too, so they are refused as well.
-Extensions outside DuckDB's own source tree cannot be built from source with this module.
-If you depend on one and your build is not a recognised one, the sound way is to write
-Bazel build files for the extension, so that it is compiled with the rest of your build,
-link it into your program and register it with `DuckDB::LoadStaticExtension`.
+
+If you depend on an extension and your build is not a recognised one, there are two sound
+ways. One is to compile it in your build: see
+[Extensions built from source](#extensions-built-from-source). The other is to build it as
+a loadable extension with the toolchain and flags of your build, give your build a
+platform name of its own with `--@duckdb//:custom_platform`, and serve the files yourself.
+DuckDB's `custom_extension_repository` setting names where `INSTALL` fetches from, a
+directory or a URL, and the files go in `<repository>/<DuckDB version>/<platform name>/`:
+
+```sql
+SET custom_extension_repository = 'https://extensions.example.com';
+INSTALL my_extension;  -- .../v2.0.1/linux_amd64_mine/my_extension.duckdb_extension.gz
+```
+
+DuckDB loads only signed extensions unless `allow_unsigned_extensions` is set when the
+database is opened, and yours will not have DuckDB's signature. This module does not build
+loadable extensions for you, other than those of DuckDB's own tests.
 
 ### jemalloc
 

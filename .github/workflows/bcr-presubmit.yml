@@ -2,9 +2,9 @@ name: BCR presubmit
 
 # What the Bazel Central Registry's presubmit does with a module version, on the
 # platforms and Bazel versions its presubmit.yml names: build the public targets and run
-# the test module, with no flags and no cache. Every job is a clean, unoptimised build of
-# DuckDB, 5 to 15 minutes each, so this runs when asked to, and on a pull request that
-# changes this file.
+# the test module, with no flags that change the build and no cache from an earlier run.
+# Every job is a clean, unoptimised build of DuckDB, 5 to 15 minutes each, so this runs
+# when asked to, and on a pull request that changes this file.
 on:
   workflow_dispatch:
     inputs:
@@ -54,8 +54,22 @@ jobs:
         working-directory: ${{ runner.temp }}/d/bazel/test_module
         run: |
           bazel --version
-          bazel test //... --test_output=errors
-          bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb
+          bazel test //... --test_output=errors --disk_cache="$RUNNER_TEMP/cache"
+          bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb --disk_cache="$RUNNER_TEMP/cache"
+
+      # The httpfs module's test module, for the same version if there is one. It takes
+      # duckdb from this repository's registry, as it will from the BCR. The disk cache
+      # is this job's own: it saves compiling DuckDB a second time.
+      - name: Run the httpfs test module
+        if: ${{ hashFiles(format('modules/duckdb_httpfs/{0}/source.json', inputs.version || '2.0.1')) != '' }}
+        run: |
+          python3 tools/presubmit_tree.py "${{ inputs.version || '2.0.1' }}" "$RUNNER_TEMP/h" --module duckdb_httpfs
+          registry=$(python3 -c "import pathlib; print(pathlib.Path('.').resolve().as_uri())")
+          cd "$RUNNER_TEMP/h/bazel/test_module"
+          bazel test //... --test_output=errors --lockfile_mode=off \
+            --registry="$registry" --registry=https://bcr.bazel.build --disk_cache="$RUNNER_TEMP/cache"
+          bazel build @duckdb_httpfs//:duckdb_httpfs --lockfile_mode=off \
+            --registry="$registry" --registry=https://bcr.bazel.build --disk_cache="$RUNNER_TEMP/cache"
 
   # The registry's oldest Linux platform, GCC 10 and glibc 2.31, in the image its own
   # presubmit uses.
@@ -90,5 +104,19 @@ jobs:
         run: |
           gcc --version
           bazel --version
-          bazel test //... --test_output=errors
-          bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb
+          bazel test //... --test_output=errors --disk_cache=/tmp/cache
+          bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb --disk_cache=/tmp/cache
+
+      # The httpfs module's test module, for the same version if there is one. It takes
+      # duckdb from this repository's registry, as it will from the BCR. The disk cache
+      # is this job's own: it saves compiling DuckDB a second time.
+      - name: Run the httpfs test module
+        if: ${{ hashFiles(format('modules/duckdb_httpfs/{0}/source.json', inputs.version || '2.0.1')) != '' }}
+        run: |
+          python3 tools/presubmit_tree.py "${{ inputs.version || '2.0.1' }}" "/tmp/h" --module duckdb_httpfs
+          registry=$(python3 -c "import pathlib; print(pathlib.Path('.').resolve().as_uri())")
+          cd "/tmp/h/bazel/test_module"
+          bazel test //... --test_output=errors --lockfile_mode=off \
+            --registry="$registry" --registry=https://bcr.bazel.build --disk_cache=/tmp/cache
+          bazel build @duckdb_httpfs//:duckdb_httpfs --lockfile_mode=off \
+            --registry="$registry" --registry=https://bcr.bazel.build --disk_cache=/tmp/cache
