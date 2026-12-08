@@ -121,7 +121,9 @@ jobs:
 
       # The httpfs extension, built from source by modules/duckdb_httpfs, in the test
       # module the registry's presubmit runs. In this job for its disk cache: the DuckDB
-      # underneath is the one the steps above compiled.
+      # underneath is the one the steps above compiled. The last flag is for Windows, as in
+      # e2e/smoke/.bazelrc: a program taken from the disk cache is otherwise not written
+      # to disk there, and the test cannot start it.
       - name: Test the httpfs module
         run: |
           python3 ../../tools/presubmit_tree.py 2.0.1 "$RUNNER_TEMP/httpfs" --module duckdb_httpfs
@@ -132,7 +134,7 @@ jobs:
           bazel test //... --test_output=errors --lockfile_mode=off \
             --registry="$registry" --registry=https://bcr.bazel.build \
             --cxxopt="$standard" --host_cxxopt="$standard" \
-            --disk_cache=~/.cache/duckdb-bazel-disk-cache
+            --disk_cache=~/.cache/duckdb-bazel-disk-cache --remote_download_outputs=all
 
       # Bazel refreshes the modification time of every cache entry it uses, so anything
       # older than the start of this build was not needed and would only grow the cache.

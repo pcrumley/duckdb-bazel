@@ -39,6 +39,9 @@ Depend on `@duckdb` and `#include "duckdb.hpp"` (C++ API) or `"duckdb.h"` (C API
 
 The extension defaults are the extensions upstream links into every build of that version.
 
+Only DuckDB 2.0 is published to the Bazel Central Registry. 1.5.6 is in the repository
+linked above, which is a registry too.
+
 ## Extensions that DuckDB publishes
 
 `INSTALL` and `LOAD` of the extensions DuckDB publishes are refused by default. Those are
