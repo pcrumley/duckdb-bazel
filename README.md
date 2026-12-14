@@ -389,6 +389,7 @@ e2e/smoke/                   consumer workspace that resolves duckdb from this c
 tools/update_integrity.py    syncs overlay/MODULE.bazel and the hashes in source.json
 tools/bump_version.py        adds a DuckDB version, starting from an existing one
 tools/presubmit_tree.py      lays out a version's source tree as a registry does
+tools/presubmit_flags.py     prints the Bazel flags presubmit.yml gives on this platform
 tools/check_prebuilt_extensions.py  loads DuckDB's published extensions into a shell
 tools/mbedtls_rename.py      generates bazel/mbedtls_rename.h from DuckDB's source
 tools/prune_caches.py        deletes a branch's superseded CI caches
@@ -412,12 +413,25 @@ bazel test //...
 ```
 
 To see what the BCR presubmit will see, lay out a version's tree and run its test module
-with no flags:
+with the flags its `presubmit.yml` gives, and no others:
 
 ```
-tools/presubmit_tree.py 1.5.6 /tmp/duckdb-1.5.6
-cd /tmp/duckdb-1.5.6/bazel/test_module
-bazel test //...
+tools/presubmit_tree.py 2.0.1 /tmp/duckdb-2.0.1
+cd /tmp/duckdb-2.0.1/bazel/test_module
+bazel test //... $(/path/to/duckdb-bazel/tools/presubmit_flags.py duckdb 2.0.1)
+```
+
+The presubmit also builds the public targets, from a module that depends on `duckdb` and
+on nothing else. That is not the same build as from the test module: with Bazel 7 such a
+module gets Bazel's built-in C++ toolchain, which compiles C++14 unless told otherwise. So
+build them that way too:
+
+```
+mkdir /tmp/verify && cd /tmp/verify
+echo 'bazel_dep(name = "duckdb", version = "2.0.1")' > MODULE.bazel
+bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb \
+  $(/path/to/duckdb-bazel/tools/presubmit_flags.py duckdb 2.0.1) \
+  --registry=file:///path/to/duckdb-bazel --registry=https://bcr.bazel.build
 ```
 
 For the `duckdb_httpfs` module, add `--module duckdb_httpfs`. Its test module takes
@@ -429,7 +443,8 @@ cd /tmp/httpfs/bazel/test_module
 bazel test //... --registry=file:///path/to/duckdb-bazel --registry=https://bcr.bazel.build
 ```
 
-The "BCR presubmit" workflow does this on Linux, macOS and Windows with Bazel 7, 8 and 9.
+The "BCR presubmit" workflow does all of this on Linux, macOS and Windows with Bazel 7, 8
+and 9.
 Start it by hand from the Actions tab; each job is a clean build of 5 to 15 minutes.
 
 The workspace's `.bazelrc` sets a disk cache in `~/.cache/duckdb-bazel-disk-cache`, so

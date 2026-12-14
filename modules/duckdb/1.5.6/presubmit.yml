@@ -1,6 +1,6 @@
 matrix:
   platform:
-    - debian11
+    - debian13
     - ubuntu2404
     - macos
     - macos_arm64
@@ -22,7 +22,7 @@ bcr_test_module:
   module_path: bazel/test_module
   matrix:
     platform:
-      - debian11
+      - debian13
       - ubuntu2404
       - macos
       - macos_arm64
