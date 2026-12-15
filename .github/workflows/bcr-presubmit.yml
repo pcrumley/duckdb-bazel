@@ -54,14 +54,29 @@ jobs:
         working-directory: ${{ runner.temp }}/d/bazel/test_module
         run: |
           bazel --version
-          bazel test //... --test_output=errors --disk_cache="$RUNNER_TEMP/cache"
-          bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb --disk_cache="$RUNNER_TEMP/cache"
+          flags=$(python3 "$GITHUB_WORKSPACE/tools/presubmit_flags.py" duckdb "${{ inputs.version || '2.0.1' }}")
+          bazel test //... --test_output=errors $flags --disk_cache="$RUNNER_TEMP/cache"
           # So that the next step, in another workspace, does not have to stop this server.
           bazel shutdown
 
-      # The httpfs module's test module, for the same version if there is one. It takes
-      # duckdb from this repository's registry, as it will from the BCR. The disk cache
-      # is this job's own: it saves compiling DuckDB a second time.
+      # The registry builds the public targets from a module that depends on duckdb and
+      # nothing else. That is not the same build as from the test module: there Bazel 7
+      # uses its built-in C++ toolchain, which compiles C++14 unless told otherwise.
+      - name: Build the targets from a module of their own
+        run: |
+          flags=$(python3 tools/presubmit_flags.py duckdb "${{ inputs.version || '2.0.1' }}")
+          registry=$(python3 -c "import pathlib; print(pathlib.Path('.').resolve().as_uri())")
+          mkdir "$RUNNER_TEMP/a" && cd "$RUNNER_TEMP/a"
+          echo 'bazel_dep(name = "duckdb", version = "${{ inputs.version || '2.0.1' }}")' > MODULE.bazel
+          bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb $flags \
+            --lockfile_mode=off --registry="$registry" --registry=https://bcr.bazel.build \
+            --disk_cache="$RUNNER_TEMP/cache"
+          bazel shutdown
+
+      # The httpfs module, for the same version if there is one: its test module, then
+      # its target from a module of its own. Both take duckdb from this repository's
+      # registry, as they will from the BCR. The disk cache is this job's own: it saves
+      # compiling DuckDB again.
       - name: Run the httpfs test module
         if: ${{ hashFiles(format('modules/duckdb_httpfs/{0}/source.json', inputs.version || '2.0.1')) != '' }}
         run: |
@@ -70,21 +85,26 @@ jobs:
           # own headers, so BoringSSL does not compile. The README says so; the BCR's
           # machines have no such headers.
           if [[ -d /usr/local/include/openssl ]]; then brew unlink openssl@3; fi
+          flags=$(python3 tools/presubmit_flags.py duckdb_httpfs "${{ inputs.version || '2.0.1' }}")
           python3 tools/presubmit_tree.py "${{ inputs.version || '2.0.1' }}" "$RUNNER_TEMP/h" --module duckdb_httpfs
           registry=$(python3 -c "import pathlib; print(pathlib.Path('.').resolve().as_uri())")
           cd "$RUNNER_TEMP/h/bazel/test_module"
-          bazel test //... --test_output=errors --lockfile_mode=off \
+          bazel test //... --test_output=errors $flags --lockfile_mode=off \
             --registry="$registry" --registry=https://bcr.bazel.build --disk_cache="$RUNNER_TEMP/cache"
-          bazel build @duckdb_httpfs//:duckdb_httpfs --lockfile_mode=off \
+          bazel shutdown
+          mkdir "$RUNNER_TEMP/ha" && cd "$RUNNER_TEMP/ha"
+          echo 'bazel_dep(name = "duckdb_httpfs", version = "${{ inputs.version || '2.0.1' }}")' > MODULE.bazel
+          bazel build @duckdb_httpfs//:duckdb_httpfs $flags --lockfile_mode=off \
             --registry="$registry" --registry=https://bcr.bazel.build --disk_cache="$RUNNER_TEMP/cache"
 
-  # The registry's oldest Linux platform, GCC 10 and glibc 2.31, in the image its own
-  # presubmit uses.
-  debian11:
-    name: ${{ inputs.version || '2.0.1' }}, Bazel ${{ matrix.bazel }} (debian11)
+  # Debian, in the images the registry's own presubmit uses. Debian 13 is the one its
+  # presubmit names. Debian 11 is no longer offered there, and stays here for its
+  # compiler and C library: GCC 10 and glibc 2.31, the oldest this build is tested with.
+  debian:
+    name: ${{ inputs.version || '2.0.1' }}, Bazel ${{ matrix.bazel }} (${{ matrix.image }})
     runs-on: ubuntu-24.04
     container:
-      image: gcr.io/bazel-public/debian11-java17
+      image: gcr.io/bazel-public/${{ matrix.image }}
       # An init process, so that a Bazel server that has exited is seen to be gone:
       # without one, `bazel shutdown` below waits for it and gives up.
       options: --init
@@ -92,6 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        image: [debian13, debian11-java17]
         bazel: [7.x, 8.x, 9.x]
     defaults:
       run:
@@ -115,21 +136,40 @@ jobs:
         run: |
           gcc --version
           bazel --version
-          bazel test //... --test_output=errors --disk_cache=/tmp/cache
-          bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb --disk_cache=/tmp/cache
+          flags=$(python3 "$GITHUB_WORKSPACE/tools/presubmit_flags.py" duckdb "${{ inputs.version || '2.0.1' }}")
+          bazel test //... --test_output=errors $flags --disk_cache=/tmp/cache
           # So that the next step, in another workspace, does not have to stop this server.
           bazel shutdown
 
-      # The httpfs module's test module, for the same version if there is one. It takes
-      # duckdb from this repository's registry, as it will from the BCR. The disk cache
-      # is this job's own: it saves compiling DuckDB a second time.
+      # The registry builds the public targets from a module that depends on duckdb and
+      # nothing else. That is not the same build as from the test module: there Bazel 7
+      # uses its built-in C++ toolchain, which compiles C++14 unless told otherwise.
+      - name: Build the targets from a module of their own
+        run: |
+          flags=$(python3 tools/presubmit_flags.py duckdb "${{ inputs.version || '2.0.1' }}")
+          registry=$(python3 -c "import pathlib; print(pathlib.Path('.').resolve().as_uri())")
+          mkdir /tmp/a && cd /tmp/a
+          echo 'bazel_dep(name = "duckdb", version = "${{ inputs.version || '2.0.1' }}")' > MODULE.bazel
+          bazel build @duckdb//:duckdb @duckdb//:libduckdb @duckdb//tools/shell:duckdb $flags \
+            --lockfile_mode=off --registry="$registry" --registry=https://bcr.bazel.build \
+            --disk_cache=/tmp/cache
+          bazel shutdown
+
+      # The httpfs module, for the same version if there is one: its test module, then
+      # its target from a module of its own. Both take duckdb from this repository's
+      # registry, as they will from the BCR. The disk cache is this job's own: it saves
+      # compiling DuckDB again.
       - name: Run the httpfs test module
         if: ${{ hashFiles(format('modules/duckdb_httpfs/{0}/source.json', inputs.version || '2.0.1')) != '' }}
         run: |
-          python3 tools/presubmit_tree.py "${{ inputs.version || '2.0.1' }}" "/tmp/h" --module duckdb_httpfs
+          flags=$(python3 tools/presubmit_flags.py duckdb_httpfs "${{ inputs.version || '2.0.1' }}")
+          python3 tools/presubmit_tree.py "${{ inputs.version || '2.0.1' }}" /tmp/h --module duckdb_httpfs
           registry=$(python3 -c "import pathlib; print(pathlib.Path('.').resolve().as_uri())")
-          cd "/tmp/h/bazel/test_module"
-          bazel test //... --test_output=errors --lockfile_mode=off \
+          cd /tmp/h/bazel/test_module
+          bazel test //... --test_output=errors $flags --lockfile_mode=off \
             --registry="$registry" --registry=https://bcr.bazel.build --disk_cache=/tmp/cache
-          bazel build @duckdb_httpfs//:duckdb_httpfs --lockfile_mode=off \
+          bazel shutdown
+          mkdir /tmp/ha && cd /tmp/ha
+          echo 'bazel_dep(name = "duckdb_httpfs", version = "${{ inputs.version || '2.0.1' }}")' > MODULE.bazel
+          bazel build @duckdb_httpfs//:duckdb_httpfs $flags --lockfile_mode=off \
             --registry="$registry" --registry=https://bcr.bazel.build --disk_cache=/tmp/cache
