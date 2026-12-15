@@ -1,0 +1,75 @@
+name: DuckDB release check
+
+# Opens an issue, assigned to the repository's owner, for each DuckDB release that is not
+# packaged here: one newer than every version in metadata.json, or a newer patch release
+# of a minor version that is. Each release gets one issue: closing it dismisses it.
+on:
+  schedule:
+    - cron: "43 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: New DuckDB release
+    # Forks inherit the schedule, but have no use for the issues.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open an issue for each release that is not packaged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api 'repos/duckdb/duckdb/releases?per_page=100' > "$RUNNER_TEMP/releases.json"
+
+          # Prints each new version, and the packaged one to start from: the newest of
+          # the same minor version, or else the newest of all.
+          jq -r --slurpfile metadata modules/duckdb/metadata.json '
+            def key: split(".")[:3] | map(tonumber);
+            ($metadata[0].versions | sort_by(key)) as $packaged
+            | [.[] | select(.draft or .prerelease | not) | .tag_name
+                | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v")]
+            | sort_by(key)[]
+            | key as $new
+            | ([$packaged[] | select(key[:2] == $new[:2])] | last) as $same_minor
+            | ($same_minor // $packaged[-1]) as $base
+            | select($new > ($base | key))
+            | "\(.) \($base)"
+          ' "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/new.txt"
+
+          gh issue list --state all --limit 1000 --json title --jq '.[].title' > "$RUNNER_TEMP/titles.txt"
+
+          while read -r version base; do
+            title="DuckDB $version is out"
+            if grep -qxF "$title" "$RUNNER_TEMP/titles.txt"; then
+              echo "$version: already has an issue"
+              continue
+            fi
+            echo "$version: opening an issue"
+            gh issue create --title "$title" --assignee "$GITHUB_REPOSITORY_OWNER" --body-file - <<BODY
+          [DuckDB $version](https://github.com/duckdb/duckdb/releases/tag/v$version) has been released and is not in this registry.
+
+          To add it, start from $base:
+
+          \`\`\`
+          tools/bump_version.py $base $version
+          \`\`\`
+
+          If it is not wanted, close this issue; the weekly check will not open another for $version.
+          BODY
+          done < "$RUNNER_TEMP/new.txt"
