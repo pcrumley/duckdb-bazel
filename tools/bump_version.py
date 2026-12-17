@@ -34,6 +34,11 @@ def archive_integrity(version: str) -> str:
     return "sha256-" + base64.b64encode(digest.digest()).decode()
 
 
+def upstream_version(version: str) -> str:
+    """The DuckDB release a module version is of: 2.0.1 for 2.0.1.bcr.1."""
+    return version.partition(".bcr.")[0]
+
+
 def source_id(version: str) -> str:
     """Short commit id of the release tag, as `PRAGMA version` reports it."""
     tag = f"refs/tags/v{version}"
@@ -86,7 +91,8 @@ def main() -> int:
         sys.exit(f"{new_dir.relative_to(ROOT)} already exists")
 
     integrity = archive_integrity(args.new)
-    old_id = source_id(args.old)
+    old_release = upstream_version(args.old)
+    old_id = source_id(old_release)
     new_id = source_id(args.new)
 
     # Everything is checked against the old version's files before anything is written, so
@@ -96,7 +102,7 @@ def main() -> int:
         Edit(
             old_dir / "overlay" / "BUILD.bazel",
             {
-                f'DUCKDB_VERSION = "v{args.old}"': f'DUCKDB_VERSION = "v{args.new}"',
+                f'DUCKDB_VERSION = "v{old_release}"': f'DUCKDB_VERSION = "v{args.new}"',
                 f'DUCKDB_SOURCE_ID = "{old_id}"': f'DUCKDB_SOURCE_ID = "{new_id}"',
             },
         ),

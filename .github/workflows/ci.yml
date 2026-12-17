@@ -160,6 +160,63 @@ jobs:
             disk-cache-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}${{
             job.status != 'success' && format('-failed-{0}-{1}', github.run_id, github.run_attempt) || '' }}
 
+  # MinGW's GCC on Windows, which takes other flags than MSVC and clang-cl there: see
+  # windows.bzl in the overlay. The smoke tests, the shell and the shared library.
+  mingw:
+    name: Smoke test (windows-2025, MinGW)
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+        working-directory: e2e/smoke
+    env:
+      BAZEL_SH: C:\msys64\usr\bin\bash.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        with:
+          module-root: e2e/smoke
+          bazelisk-cache: true
+          repository-cache: true
+          # The smoke job for this platform saves the same two caches.
+          cache-save: false
+
+      - name: Install MinGW's GCC
+        run: |
+          /c/msys64/usr/bin/pacman.exe -Sy --noconfirm --needed mingw-w64-x86_64-gcc
+          /c/msys64/mingw64/bin/g++.exe --version
+
+      - name: Restore disk cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/duckdb-bazel-disk-cache
+          key: disk-cache-mingw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}
+          restore-keys: disk-cache-mingw-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Mark start of build
+        run: touch "$RUNNER_TEMP/build-start"
+
+      - name: Test with every optional extension
+        # Ahead of the libstdc++-6.dll of Git, whose bash this is.
+        run: |
+          export PATH="/c/msys64/mingw64/bin:$PATH"
+          where libstdc++-6.dll
+          bazel --noworkspace_rc --bazelrc=mingw.bazelrc test //... --keep_going
+
+      - name: Trim disk cache
+        run: find ~/.cache/duckdb-bazel-disk-cache -type f ! -newer "$RUNNER_TEMP/build-start" -delete
+
+      - name: Save disk cache
+        if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/duckdb-bazel-disk-cache
+          key: >-
+            disk-cache-mingw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modules/**', 'e2e/**') }}${{
+            job.status != 'success' && format('-failed-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+
   # Upstream's own test suite, against an optimised build with every extension. A job of
   # its own because it needs an optimised build of DuckDB, separate from the smoke job's.
   unittest:
@@ -257,7 +314,7 @@ jobs:
   # are main's: the ones a new pull request starts from.
   prune-caches:
     name: Delete superseded caches
-    needs: [smoke, unittest]
+    needs: [smoke, mingw, unittest]
     if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-24.04
     permissions:
