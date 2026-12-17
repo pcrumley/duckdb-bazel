@@ -15,7 +15,8 @@ bazel_dep(name = "duckdb", version = "2.0.1")
 ```
 
 Depend on `@duckdb` and `#include "duckdb.hpp"` (C++ API) or `"duckdb.h"` (C API). DuckDB
-2.0 needs C++17 or newer, and 1.5 needs C++11.
+2.0 needs C++17 or newer, and 1.5 needs C++11. On Windows it builds with MSVC and clang-cl,
+and from 2.0.1.bcr.1 on with MinGW's GCC.
 
 | Target | What it is |
 |---|---|

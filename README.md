@@ -9,6 +9,7 @@ not have:
 | Module | Version | Where |
 |---|---|---|
 | `duckdb` | 2.0.1 | BCR and this registry |
+| `duckdb` | 2.0.1.bcr.1: 2.0.1 with support for MinGW | this registry only, for now |
 | `duckdb` | 1.5.6 | this registry only |
 | `duckdb_httpfs` | 2.0.1 | this registry only, for now |
 
@@ -28,7 +29,7 @@ bazel_dep(name = "duckdb", version = "2.0.1")
 Then depend on `@duckdb` from a `cc_library`, `cc_binary` or `cc_test` and
 `#include "duckdb.hpp"` (C++ API) or `"duckdb.h"` (C API).
 
-For DuckDB 1.5.6 or `duckdb_httpfs`, add this registry after the BCR in `.bazelrc`. Bazel
+For `duckdb` 2.0.1.bcr.1 or 1.5.6, or for `duckdb_httpfs`, add this registry after the BCR in `.bazelrc`. Bazel
 takes each module version from the first registry that has it:
 
 ```
@@ -49,8 +50,12 @@ Outside `-c opt`, DuckDB is built with its internal assertions on (`DUCKDB_FORCE
 and is much slower: a failed assertion is then a DuckDB exception, not an abort of your
 process. `-c opt` gets `NDEBUG`, as upstream's release build.
 
-On Windows the build passes MSVC-style compiler flags, so it needs MSVC or clang-cl, and
-`@duckdb` defines `DUCKDB_STATIC_BUILD` for your targets, as static linking needs.
+On Windows the build works with MSVC and clang-cl, and from 2.0.1.bcr.1 on with MinGW's GCC.
+It passes GNU-style flags if the toolchain calls its compiler `mingw-gcc`, as Bazel's own
+MinGW toolchain does, `gcc` or `clang`, and MSVC-style flags otherwise. CI runs the smoke
+tests with MinGW, not DuckDB's test suite; `e2e/smoke/mingw.bazelrc` shows how to select it.
+`duckdb_httpfs` is not tested with MinGW. With any of them `@duckdb` defines
+`DUCKDB_STATIC_BUILD` for your targets, as static linking needs.
 
 Upstream links its Windows binaries against the static C runtime (`/MT`). Bazel's
 Windows toolchain uses the dynamic one (`/MD`) unless told otherwise, and DuckDB here
@@ -382,6 +387,7 @@ modules/duckdb/
       MODULE.bazel           copy of ../MODULE.bazel
       BUILD.bazel            the build itself
       unity.bzl              macro that compiles a source directory as one unit
+      windows.bzl            chooses flags on Windows by the compiler, MSVC-style or GNU-style
       platform_name.bzl      checks the name given to --@duckdb//:custom_platform
       include_paths.bzl      duckdb_cc_library: a cc_library whose include paths are -I
       extension.bzl          duckdb_static_extension: an extension built from source

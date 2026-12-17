@@ -1,0 +1,6 @@
+; What duckdb.dll exports with MinGW in addition to what DuckDB's headers mark: two
+; functions that a static function in duckdb/main/relation.hpp calls. GCC compiles that
+; function into every unoptimised object that includes duckdb.hpp, used or not.
+EXPORTS
+  _ZN6duckdb10StringUtil18GenerateRandomNameB5cxx11Ey
+  _ZN6duckdb8EnumUtil7ToCharsINS_12RelationTypeEEEPKcT_
