@@ -1,5 +1,5 @@
 {
-    "homepage": "https://duckdb.org/docs/current/core_extensions/httpfs/overview",
+    "homepage": "https://github.com/pcrumley/duckdb-bazel",
     "maintainers": [
         {
             "github": "pcrumley",
