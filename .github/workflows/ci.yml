@@ -187,7 +187,6 @@ jobs:
         run: |
           /c/msys64/usr/bin/pacman.exe -Sy --noconfirm --needed mingw-w64-x86_64-gcc
           /c/msys64/mingw64/bin/g++.exe --version
-          echo 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
 
       - name: Restore disk cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -200,7 +199,11 @@ jobs:
         run: touch "$RUNNER_TEMP/build-start"
 
       - name: Test with every optional extension
-        run: bazel --noworkspace_rc --bazelrc=mingw.bazelrc test //... --keep_going
+        # Ahead of the libstdc++-6.dll of Git, whose bash this is.
+        run: |
+          export PATH="/c/msys64/mingw64/bin:$PATH"
+          where libstdc++-6.dll
+          bazel --noworkspace_rc --bazelrc=mingw.bazelrc test //... --keep_going
 
       - name: Trim disk cache
         run: find ~/.cache/duckdb-bazel-disk-cache -type f ! -newer "$RUNNER_TEMP/build-start" -delete
