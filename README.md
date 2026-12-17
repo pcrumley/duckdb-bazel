@@ -1,10 +1,16 @@
 # duckdb-bazel
 
-A native Bazel (bzlmod) build of [DuckDB](https://duckdb.org), packaged as a small Bazel
-registry. It is not an official DuckDB project. DuckDB is not in the Bazel Central
-Registry yet
-([bazel-central-registry#4890](https://github.com/bazelbuild/bazel-central-registry/issues/4890));
-this is being prepared for submission there.
+A native Bazel (bzlmod) build of [DuckDB](https://duckdb.org). It is not an official DuckDB
+project. DuckDB 2.0.1 is in the
+[Bazel Central Registry](https://registry.bazel.build/modules/duckdb) (BCR), published
+from here. This repository is also a small Bazel registry of its own, for what the BCR does
+not have:
+
+| Module | Version | Where |
+|---|---|---|
+| `duckdb` | 2.0.1 | BCR and this registry |
+| `duckdb` | 1.5.6 | this registry only |
+| `duckdb_httpfs` | 2.0.1 | this registry only, for now |
 
 The core library, the shell, the shared library and the extensions listed below build
 and pass a smoke test in CI on Linux x86_64, Linux arm64, macOS arm64 and Windows x86_64
@@ -12,13 +18,6 @@ and pass a smoke test in CI on Linux x86_64, Linux arm64, macOS arm64 and Window
 clang-cl).
 
 ## Use
-
-In `.bazelrc`, add this registry ahead of the BCR:
-
-```
-common --registry=https://raw.githubusercontent.com/pcrumley/duckdb-bazel/main
-common --registry=https://bcr.bazel.build
-```
 
 In `MODULE.bazel`:
 
@@ -28,6 +27,14 @@ bazel_dep(name = "duckdb", version = "2.0.1")
 
 Then depend on `@duckdb` from a `cc_library`, `cc_binary` or `cc_test` and
 `#include "duckdb.hpp"` (C++ API) or `"duckdb.h"` (C API).
+
+For DuckDB 1.5.6 or `duckdb_httpfs`, add this registry after the BCR in `.bazelrc`. Bazel
+takes each module version from the first registry that has it:
+
+```
+common --registry=https://bcr.bazel.build
+common --registry=https://raw.githubusercontent.com/pcrumley/duckdb-bazel/main
+```
 
 Requires Bazel 7.2.1 or newer. The build leaves the C++ standard to your toolchain: DuckDB
 2.0 needs C++17 or newer, which is the default of Bazel's own toolchains, and 1.5 needs
@@ -105,7 +112,8 @@ DuckDB. The two then cannot disagree about DuckDB's internal C++ interface, whic
 makes the published binaries unsafe in a build that is not DuckDB's own: see
 [Prebuilt extensions](#prebuilt-extensions).
 
-`httpfs`, for HTTP(S) and S3, is a module of its own in this registry:
+`httpfs`, for HTTP(S) and S3, is a module of its own. It is not in the BCR yet, so add this
+registry to your `.bazelrc` as shown under [Use](#use):
 
 ```starlark
 bazel_dep(name = "duckdb", version = "2.0.1")
@@ -449,6 +457,28 @@ Start it by hand from the Actions tab; each job is a clean build of 5 to 15 minu
 
 The workspace's `.bazelrc` sets a disk cache in `~/.cache/duckdb-bazel-disk-cache`, so
 only the first build pays the full compile.
+
+### Add a DuckDB version
+
+A weekly workflow, "DuckDB release check", opens an issue for each DuckDB release that is not
+packaged here, with the command that adds it:
+
+```
+tools/bump_version.py 2.0.1 2.0.2
+```
+
+It copies the first version's files, points them at the new release and, if that version is
+the one the examples here and the smoke workspace use, moves those to the new one. The
+overlay may need changes for the new sources, so build and test as above. Then update by
+hand what the script leaves alone:
+
+- the table at the top of this file, the other version numbers in it, and
+  `modules/duckdb/README.md`
+- the versions named in `.github/workflows`
+- `duckdb_httpfs`, which needs a version of its own for each DuckDB release
+
+A new version reaches the BCR only through a pull request there. Until that is merged, it
+is available from this registry only.
 
 ## Licence
 
